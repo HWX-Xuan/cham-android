@@ -1,0 +1,398 @@
+package io.github.hwx_xuan.cham.ui
+
+import android.app.Application
+import androidx.annotation.StringRes
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import io.github.hwx_xuan.cham.R
+import io.github.hwx_xuan.cham.container
+import io.github.hwx_xuan.cham.core.geo.Consensus
+import io.github.hwx_xuan.cham.core.geo.ConsensusStatus
+import io.github.hwx_xuan.cham.core.privileged.BackendKind
+import io.github.hwx_xuan.cham.core.privileged.LocaleOutcome
+import io.github.hwx_xuan.cham.core.privileged.TimeZoneOutcome
+import io.github.hwx_xuan.cham.core.settings.AppSettings
+import io.github.hwx_xuan.cham.core.settings.SwitchSource
+import io.github.hwx_xuan.cham.data.Country
+import io.github.hwx_xuan.cham.service.ChamService
+import java.util.Locale
+import java.util.TimeZone
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+enum class Screen { HOME, SETTINGS }
+
+/** A message the UI shows in a snackbar; text is resolved at composition time. */
+data class UiMessage(
+    @StringRes val text: Int,
+    val args: List<Any> = emptyList(),
+    val isError: Boolean = false,
+    val action: MessageAction = MessageAction.NONE,
+)
+
+enum class MessageAction { NONE, OPEN_SETTINGS, OPEN_LANGUAGE_SETTINGS }
+
+sealed interface DetectUi {
+    data object Idle : DetectUi
+    data object Loading : DetectUi
+    data class Done(val consensus: Consensus, val ip: String?) : DetectUi
+    data object Failed : DetectUi
+}
+
+data class ChamUiState(
+    val ready: Boolean = false,
+    val screen: Screen = Screen.HOME,
+    val settings: AppSettings = AppSettings(),
+    val query: String = "",
+    val showFavorites: Boolean = false,
+    val results: List<Country> = emptyList(),
+    val favorites: List<Country> = emptyList(),
+    val selected: Country? = null,
+    val selectedTimeZone: String = "",
+    val selectedLanguage: String = "",
+    val backend: BackendKind = BackendKind.NONE,
+    val detect: DetectUi = DetectUi.Idle,
+    val applying: Boolean = false,
+    val currentTimeZone: String? = null,
+    val currentLocale: String? = null,
+    val message: UiMessage? = null,
+) {
+    val isFavorite: Boolean
+        get() = selected?.let { settings.favorites.contains(it.code.uppercase(Locale.ROOT)) } ?: false
+}
+
+class AppViewModel(application: Application) : AndroidViewModel(application) {
+
+    private val container = application.container
+    private val catalog = container.catalog
+    private val repository = container.settings
+    private val backends = container.backends
+
+    private val _state = MutableStateFlow(ChamUiState())
+    val state: StateFlow<ChamUiState> = _state.asStateFlow()
+
+    private val language: String
+        get() = Locale.getDefault().language
+
+    init {
+        viewModelScope.launch { load() }
+    }
+
+    private suspend fun load() = withContext(Dispatchers.IO) {
+        val settings = repository.load()
+        val backend = backends.resolve().kind
+        val timeZone = backends.timeZoneOrNull()?.current() ?: TimeZone.getDefault().id
+        val locale = backends.localeOrNull()?.current() ?: Locale.getDefault().toLanguageTag()
+        _state.update {
+            it.copy(
+                ready = true,
+                settings = settings,
+                favorites = favoriteCountries(settings),
+                results = filter(settings, "", false),
+                backend = backend,
+                currentTimeZone = timeZone,
+                currentLocale = locale,
+            )
+        }
+    }
+
+    // ---- navigation -------------------------------------------------------
+
+    fun openSettings() = _state.update { it.copy(screen = Screen.SETTINGS) }
+
+    fun openHome() = _state.update { it.copy(screen = Screen.HOME) }
+
+    fun dismissMessage() = _state.update { it.copy(message = null) }
+
+    // ---- list -------------------------------------------------------------
+
+    fun onQueryChange(query: String) = _state.update {
+        it.copy(query = query, results = filter(it.settings, query, it.showFavorites))
+    }
+
+    fun showFavorites(onlyFavorites: Boolean) = _state.update {
+        it.copy(showFavorites = onlyFavorites, results = filter(it.settings, it.query, onlyFavorites))
+    }
+
+    fun toggleFavorite(country: Country) {
+        val code = country.code.uppercase(Locale.ROOT)
+        val settings = repository.toggleFavorite(code)
+        val nowFavorite = settings.favorites.contains(code)
+        _state.update {
+            it.copy(
+                settings = settings,
+                favorites = favoriteCountries(settings),
+                results = filter(settings, it.query, it.showFavorites),
+                message = UiMessage(
+                    if (nowFavorite) R.string.favorite_added else R.string.favorite_removed,
+                    listOf(country.displayName(language)),
+                ),
+            )
+        }
+    }
+
+    // ---- selection --------------------------------------------------------
+
+    fun select(country: Country) {
+        val defaultZone = catalog.defaultTimeZone(country)
+        val defaultLanguage = country.languages.firstOrNull { it.isDefault }?.tag
+            ?: country.languages.firstOrNull()?.tag
+            ?: country.defaultLanguage
+        _state.update {
+            it.copy(selected = country, selectedTimeZone = defaultZone, selectedLanguage = defaultLanguage)
+        }
+    }
+
+    fun dismissSelection() = _state.update { it.copy(selected = null) }
+
+    fun chooseTimeZone(zone: String) = _state.update { it.copy(selectedTimeZone = zone) }
+
+    fun chooseLanguage(tag: String) = _state.update { it.copy(selectedLanguage = tag) }
+
+    fun selectCandidate(countryCode: String) {
+        catalog.find(countryCode)?.let(::select)
+    }
+
+    // ---- ip detection -----------------------------------------------------
+
+    fun detectLocation(ip: String? = null) {
+        val typed = ip?.trim()?.takeIf { it.isNotEmpty() }
+        if (typed != null && !looksLikeIp(typed)) {
+            _state.update { it.copy(message = UiMessage(R.string.ip_invalid, isError = true)) }
+            return
+        }
+        _state.update { it.copy(detect = DetectUi.Loading) }
+        viewModelScope.launch {
+            val consensus = runCatching {
+                container.geo.resolve(
+                    ip = typed,
+                    knownCountries = catalog.countries.map { it.code.uppercase(Locale.ROOT) }.toSet(),
+                    isValidZone = container::isValidZone,
+                    defaultZone = container::defaultZoneFor,
+                )
+            }.getOrDefault(Consensus.Failed)
+
+            _state.update { current ->
+                when (consensus.status) {
+                    ConsensusStatus.FAILED -> current.copy(detect = DetectUi.Failed)
+                    else -> {
+                        val first = consensus.countryCode?.let { catalog.find(it) }
+                        if (first != null && consensus.status == ConsensusStatus.UNANIMOUS) {
+                            val zone = consensus.candidates.first().timeZoneId
+                                ?: catalog.defaultTimeZone(first)
+                            val settings = repository.update {
+                                it.copy(lastDetectedCountry = first.code)
+                            }
+                            current.copy(
+                                detect = DetectUi.Done(consensus, typed),
+                                selected = first,
+                                selectedTimeZone = zone,
+                                selectedLanguage = defaultLanguageOf(first),
+                                settings = settings,
+                            )
+                        } else {
+                            current.copy(detect = DetectUi.Done(consensus, typed))
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    fun clearDetect() = _state.update { it.copy(detect = DetectUi.Idle) }
+
+    // ---- backend ----------------------------------------------------------
+
+    fun refreshBackend() {
+        viewModelScope.launch {
+            backends.invalidate()
+            val kind = backends.resolve(force = true).kind
+            _state.update { it.copy(backend = kind) }
+        }
+    }
+
+    // ---- applying ---------------------------------------------------------
+
+    fun applySelection() {
+        val current = _state.value
+        val country = current.selected ?: return
+        if (current.applying) return
+
+        _state.update { it.copy(applying = true) }
+        viewModelScope.launch {
+            val state = backends.resolve(force = true)
+            if (state.kind == BackendKind.NONE) {
+                _state.update {
+                    it.copy(
+                        applying = false,
+                        message = UiMessage(
+                            R.string.apply_needs_backend,
+                            isError = true,
+                            action = MessageAction.OPEN_SETTINGS,
+                        ),
+                    )
+                }
+                return@launch
+            }
+
+            val beforeZone = state.timeZone.current()
+            val beforeLocale = state.locale.current()
+            val zone = current.selectedTimeZone
+            val localeTag = current.selectedLanguage
+
+            val zoneOutcome = state.timeZone.apply(zone)
+            if (zoneOutcome is TimeZoneOutcome.Failed) {
+                _state.update {
+                    it.copy(
+                        applying = false,
+                        backend = state.kind,
+                        message = UiMessage(R.string.apply_failed, listOf(zoneOutcome.reason), isError = true),
+                    )
+                }
+                return@launch
+            }
+
+            val localeOutcome = if (localeTag.isBlank()) {
+                LocaleOutcome.Unsupported
+            } else {
+                state.locale.apply(localeTag)
+            }
+
+            val settings = repository.recordSwitch(
+                fromTimeZone = beforeZone.orEmpty(),
+                fromLocale = beforeLocale.orEmpty(),
+                toTimeZone = zone,
+                toLocale = if (localeOutcome is LocaleOutcome.Applied) localeOutcome.languageTag else "",
+                source = SwitchSource.MANUAL,
+                countryCode = country.code,
+            )
+
+            if (settings.keepNotification) ChamService.sync(getApplication())
+
+            _state.update {
+                when (localeOutcome) {
+                    is LocaleOutcome.Applied -> it.copy(
+                        applying = false,
+                        backend = state.kind,
+                        settings = settings,
+                        currentTimeZone = state.timeZone.current(),
+                        currentLocale = localeOutcome.languageTag,
+                        selected = null,
+                        message = UiMessage(
+                            R.string.apply_success,
+                            listOf(country.displayName(language), zone),
+                        ),
+                    )
+
+                    LocaleOutcome.Unsupported -> it.copy(
+                        applying = false,
+                        backend = state.kind,
+                        settings = settings,
+                        currentTimeZone = state.timeZone.current(),
+                        message = UiMessage(
+                            R.string.apply_time_zone_only,
+                            listOf(zone),
+                            action = MessageAction.OPEN_LANGUAGE_SETTINGS,
+                        ),
+                    )
+
+                    is LocaleOutcome.Failed -> it.copy(
+                        applying = false,
+                        backend = state.kind,
+                        settings = settings,
+                        currentTimeZone = state.timeZone.current(),
+                        message = UiMessage(
+                            R.string.apply_failed,
+                            listOf(localeOutcome.reason),
+                            isError = true,
+                        ),
+                    )
+                }
+            }
+        }
+    }
+
+    fun undoLastSwitch() {
+        val snapshot = repository.undoLastSwitch() ?: return
+        viewModelScope.launch {
+            val state = backends.resolve()
+            if (!state.isPrivileged) {
+                _state.update {
+                    it.copy(message = UiMessage(R.string.apply_needs_backend, isError = true, action = MessageAction.OPEN_SETTINGS))
+                }
+                return@launch
+            }
+            var ok = true
+            if (snapshot.timeZoneId.isNotBlank()) {
+                ok = state.timeZone.apply(snapshot.timeZoneId) is TimeZoneOutcome.Applied
+            }
+            if (ok && snapshot.locale.isNotBlank()) {
+                state.locale.apply(snapshot.locale)
+            }
+            _state.update {
+                it.copy(
+                    currentTimeZone = state.timeZone.current(),
+                    currentLocale = state.locale.current(),
+                    settings = repository.load(),
+                )
+            }
+        }
+    }
+
+    // ---- settings ---------------------------------------------------------
+
+    fun setTheme(mode: String) = updateSettings { it.copy(themeMode = mode) }
+
+    fun setAutoDetect(enabled: Boolean) = updateSettings { it.copy(autoDetectOnStartup = enabled) }
+
+    fun setAutoSwitch(enabled: Boolean) = updateSettings { it.copy(autoSwitch = enabled) }
+
+    fun setNotifyOnly(enabled: Boolean) = updateSettings { it.copy(notifyOnly = enabled) }
+
+    fun setKeepNotification(enabled: Boolean) {
+        updateSettings { it.copy(keepNotification = enabled) }
+        val context = getApplication<Application>()
+        if (enabled) ChamService.start(context) else ChamService.stop(context)
+    }
+
+    private fun updateSettings(block: (AppSettings) -> AppSettings) {
+        val settings = repository.update(block)
+        _state.update {
+            it.copy(settings = settings, favorites = favoriteCountries(settings))
+        }
+    }
+
+    // ---- helpers ----------------------------------------------------------
+
+    private fun favoriteCountries(settings: AppSettings): List<Country> =
+        settings.favorites.mapNotNull { catalog.find(it) }
+
+    private fun filter(settings: AppSettings, query: String, onlyFavorites: Boolean): List<Country> {
+        val base = if (onlyFavorites) favoriteCountries(settings) else catalog.countries
+        if (query.isBlank()) {
+            return if (onlyFavorites) base else base.sortedBy { it.pinyin.full }
+        }
+        val matched = catalog.search(query, language).toSet()
+        return base.filter { it in matched }
+    }
+
+    private fun defaultLanguageOf(country: Country): String =
+        country.languages.firstOrNull { it.isDefault }?.tag
+            ?: country.languages.firstOrNull()?.tag
+            ?: country.defaultLanguage
+
+    private fun looksLikeIp(value: String): Boolean =
+        value.matches(Regex("""^(\d{1,3}\.){3}\d{1,3}$""")) ||
+            value.contains(':') && value.matches(Regex("""^[0-9a-fA-F:]+$"""))
+}
+
+private suspend fun io.github.hwx_xuan.cham.core.privileged.BackendResolver.timeZoneOrNull() =
+    resolve().takeIf { it.isPrivileged }?.timeZone
+
+private suspend fun io.github.hwx_xuan.cham.core.privileged.BackendResolver.localeOrNull() =
+    resolve().takeIf { it.isPrivileged }?.locale

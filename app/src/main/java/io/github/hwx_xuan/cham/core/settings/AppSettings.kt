@@ -54,4 +54,5 @@ data class AppSettings(
     val lastAutoSwitchAt: Long = 0L,
     val autoDetectOnStartup: Boolean = true,
     val detectOnNetworkChange: Boolean = true,
+    val keepNotification: Boolean = true,
 )
