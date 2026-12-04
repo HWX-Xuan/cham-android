@@ -1,6 +1,7 @@
 package io.github.hwx_xuan.cham.ui
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -31,6 +32,8 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -56,7 +59,7 @@ import io.github.hwx_xuan.cham.ui.components.utcOffsetLabel
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun CountrySheet(state: ChamUiState, vm: AppViewModel) {
+fun CountrySheet(state: ChamUiState, vm: AppViewModel, snackbar: SnackbarHostState) {
     val country = state.selected ?: return
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val language = java.util.Locale.getDefault().language
@@ -66,34 +69,45 @@ fun CountrySheet(state: ChamUiState, vm: AppViewModel) {
         sheetState = sheetState,
         containerColor = MaterialTheme.colorScheme.surface,
     ) {
-        Column(
-            Modifier
-                .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
-                .padding(start = 20.dp, end = 20.dp, bottom = 28.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
-        ) {
-            CountryHeader(country, language, state, vm)
+        Box(Modifier.fillMaxWidth()) {
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+                    .padding(start = 20.dp, end = 20.dp, bottom = 28.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp),
+            ) {
+                CountryHeader(country, language, state, vm)
 
-            IpSection(state, vm, language)
+                IpSection(state, vm, language)
 
-            ZonePicker(state, vm)
-            LanguagePicker(state, vm)
+                ZonePicker(state, vm)
+                LanguagePicker(state, vm)
 
-            ApplyRow(state, vm, country)
+                ApplyRow(state, vm, country)
 
-            if (state.settings.history.isNotEmpty()) {
-                Text(
-                    text = stringResource(R.string.settings_history),
-                    style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.primary,
-                )
-                Text(
-                    text = lastHistoryLine(state),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+                if (state.settings.history.isNotEmpty()) {
+                    Text(
+                        text = stringResource(R.string.settings_history),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                    Text(
+                        text = lastHistoryLine(state),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
             }
+
+            // The sheet lives in its own window, so the scaffold's snackbar host
+            // would be hidden behind it; host a second one here.
+            SnackbarHost(
+                hostState = snackbar,
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
+            )
         }
     }
 }
