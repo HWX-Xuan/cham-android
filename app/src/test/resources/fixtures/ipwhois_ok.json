@@ -1,0 +1,10 @@
+{
+  "success": true,
+  "ip": "203.0.113.7",
+  "type": "IPv4",
+  "country": "Japan",
+  "country_code": "JP",
+  "region": "Tokyo",
+  "city": "Chiyoda",
+  "timezone": { "id": "Asia/Tokyo", "utc": "+09:00" }
+}
