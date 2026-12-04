@@ -43,7 +43,7 @@
 | --- | --- |
 | 时区切换 | `Asia/Shanghai` → `Asia/Tokyo`，状态栏时间同步变化，回读一致 ✅ |
 | 语言切换 | `zh-Hans-CN` → `ja-JP`（`cmd locale get-device-locale` 一致），应用随之切成英文 ✅ |
-| 无权限降级 | 未授权时应用按钮给出「切换系统设置需要 Shizuku 或 root」并附「设置」入口 ✅ |
+| 无权限降级 | 未授权时给出「切换系统设置需要 Shizuku 或 root」并附「设置」入口 ✅ |
 | 常驻通知 | 可见、不可划掉，点击回到应用 ✅ |
 | 快捷设置磁贴 | 一键触发识别，通知状态随之更新 ✅ |
 | release 构建 | R8 + resource shrink 后安装启动正常 ✅ |
