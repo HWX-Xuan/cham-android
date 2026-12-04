@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_tagline">一个开关，切换时区与语言</string>
+    <string name="home_title">Cham</string>
+    <string name="home_data_summary">%1$d 个国家 · %2$d 种语言</string>
+    <string name="home_scaffold_note">M0 脚手架：目前只有数据与构建管线。</string>
+</resources>

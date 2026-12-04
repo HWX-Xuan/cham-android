@@ -1,0 +1,23 @@
+# Toolchain kept inside the workspace during local builds
+.toolchain/
+.gradle-home/
+.android-home/
+_scratch/
+
+# Gradle / Android
+.gradle/
+build/
+*/build/
+local.properties
+captures/
+.externalNativeBuild/
+.cxx/
+
+# IDE
+.idea/
+*.iml
+*.hprof
+
+# OS
+Thumbs.db
+.DS_Store

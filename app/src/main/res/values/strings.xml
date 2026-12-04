@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name" translatable="false">Cham</string>
+    <string name="app_tagline">One switch for your time zone and language</string>
+    <string name="home_title">Cham</string>
+    <string name="home_data_summary">%1$d countries · %2$d languages</string>
+    <string name="home_scaffold_note">M0 scaffold: data and build pipeline only.</string>
+</resources>
