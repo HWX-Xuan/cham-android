@@ -83,6 +83,8 @@ APK：`app/build/outputs/apk/debug/app-debug.apk`
 
 MIT，见 [LICENSE](LICENSE)。第三方组件与数据来源见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。
 
+签名发布包的步骤见 [docs/SIGNING.md](docs/SIGNING.md)；`dist/` 里的预览包由调试密钥签名，仅供试用。
+
 ## English
 
 ### What it does
