@@ -41,7 +41,6 @@ import io.github.hwx_xuan.cham.ui.components.Flag
 import io.github.hwx_xuan.cham.ui.components.HDivider
 import io.github.hwx_xuan.cham.ui.components.SectionCard
 import io.github.hwx_xuan.cham.ui.components.SwitchRow
-import rikka.shizuku.Shizuku
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -177,7 +176,9 @@ fun SettingsScreen(state: ChamUiState, vm: AppViewModel) {
                     state.settings.history.take(5).forEachIndexed { index, entry ->
                         if (index > 0) HDivider()
                         Text(
-                            "${entry.fromTimeZone} → ${entry.toTimeZone}  ·  ${entry.toLocale}",
+                            listOf(entry.fromTimeZone, entry.toTimeZone, entry.toLocale)
+                                .filter { it.isNotBlank() }
+                                .joinToString("  →  "),
                             style = MaterialTheme.typography.bodySmall,
                             modifier = Modifier.padding(vertical = 10.dp),
                         )
@@ -245,9 +246,7 @@ private fun BackendBlock(state: ChamUiState, vm: AppViewModel) {
             ) { Text(stringResource(R.string.backend_refresh)) }
             if (state.backend != BackendKind.SHIZUKU) {
                 TextButton(
-                    onClick = {
-                        runCatching { Shizuku.requestPermission(0) }
-                    },
+                    onClick = { vm.requestShizukuPermission() },
                 ) { Text(stringResource(R.string.backend_grant)) }
             }
         }

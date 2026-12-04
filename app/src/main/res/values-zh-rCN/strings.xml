@@ -93,4 +93,6 @@
     <string name="backend_hint">先用「无线调试」启动一次 Shizuku，在 Shizuku 里把权限授予 Cham，再回来点刷新。</string>
     <string name="backend_open_shizuku">打开 Shizuku</string>
     <string name="backend_refresh">刷新</string>
+    <string name="backend_shizuku_requested">已向 Shizuku 申请授权，请在弹出的对话框中点允许，然后回到这里点刷新。</string>
+    <string name="backend_shizuku_missing">没有检测到 Shizuku，请先安装并启动它。</string>
 </resources>

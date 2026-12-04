@@ -94,4 +94,6 @@
     <string name="backend_hint">Start Shizuku once (see its site for the wireless-debugging steps), grant Cham in Shizuku, then tap refresh.</string>
     <string name="backend_open_shizuku">Open Shizuku</string>
     <string name="backend_refresh">Refresh</string>
+    <string name="backend_shizuku_requested">Permission requested. Allow it in the Shizuku dialog, then refresh here.</string>
+    <string name="backend_shizuku_missing">Shizuku was not found. Please install and start it first.</string>
 </resources>

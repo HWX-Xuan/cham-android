@@ -385,5 +385,6 @@ private fun ApplyRow(state: ChamUiState, vm: AppViewModel, country: Country) {
 
 private fun lastHistoryLine(state: ChamUiState): String {
     val entry = state.settings.history.firstOrNull() ?: return ""
-    return "${entry.fromTimeZone} → ${entry.toTimeZone} · ${entry.toLocale}"
+    val parts = listOf(entry.fromTimeZone, entry.toTimeZone, entry.toLocale).filter { it.isNotBlank() }
+    return parts.joinToString(" → ")
 }

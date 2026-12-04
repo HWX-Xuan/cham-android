@@ -1,6 +1,7 @@
 package io.github.hwx_xuan.cham.ui
 
 import android.app.Application
+import android.content.pm.PackageManager
 import androidx.annotation.StringRes
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
@@ -24,6 +25,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import rikka.shizuku.Shizuku
 
 enum class Screen { HOME, SETTINGS }
 
@@ -208,6 +210,32 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
     // ---- backend ----------------------------------------------------------
 
+    /**
+     * Asks Shizuku for the binder permission. The dialog is drawn by Shizuku itself, so all we can
+     * do is fire the request and tell the user what to look for.
+     */
+    fun requestShizukuPermission() {
+        val bound = runCatching { Shizuku.pingBinder() }.getOrDefault(false)
+        if (!bound) {
+            _state.update { it.copy(message = UiMessage(R.string.backend_shizuku_missing, isError = true)) }
+            return
+        }
+        runCatching {
+            if (!Shizuku.isPreV11()) {
+                Shizuku.addRequestPermissionResultListener { _, grantResult ->
+                    if (grantResult == PackageManager.PERMISSION_GRANTED) refreshBackend()
+                }
+                Shizuku.requestPermission(0)
+            } else {
+                Shizuku.requestPermission(0)
+            }
+        }.onSuccess {
+            _state.update { it.copy(message = UiMessage(R.string.backend_shizuku_requested)) }
+        }.onFailure {
+            _state.update { it.copy(message = UiMessage(R.string.backend_shizuku_missing, isError = true)) }
+        }
+    }
+
     fun refreshBackend() {
         viewModelScope.launch {
             backends.invalidate()
@@ -243,7 +271,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             val beforeZone = state.timeZone.current()
             val beforeLocale = state.locale.current()
             val zone = current.selectedTimeZone
-            val localeTag = current.selectedLanguage
+            val localeTag = normalizeLocaleTag(current.selectedLanguage, country.code)
 
             val zoneOutcome = state.timeZone.apply(zone)
             if (zoneOutcome is TimeZoneOutcome.Failed) {
@@ -377,8 +405,11 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         if (query.isBlank()) {
             return if (onlyFavorites) base else base.sortedBy { it.pinyin.full }
         }
-        val matched = catalog.search(query, language).toSet()
-        return base.filter { it in matched }
+        // Keep the ranking the catalog produced instead of catalog order.
+        val matched = catalog.search(query, language)
+        if (!onlyFavorites) return matched
+        val allowed = base.map { it.code }.toSet()
+        return matched.filter { it.code in allowed }
     }
 
     private fun defaultLanguageOf(country: Country): String =
@@ -396,3 +427,7 @@ private suspend fun io.github.hwx_xuan.cham.core.privileged.BackendResolver.time
 
 private suspend fun io.github.hwx_xuan.cham.core.privileged.BackendResolver.localeOrNull() =
     resolve().takeIf { it.isPrivileged }?.locale
+
+/** `cmd locale` wants a full BCP-47 tag, so a bare language gains the country region. */
+private fun normalizeLocaleTag(tag: String, countryCode: String): String =
+    if (tag.isBlank() || tag.contains('-')) tag else "$tag-$countryCode"
