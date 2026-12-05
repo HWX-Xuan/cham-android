@@ -17,6 +17,8 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
@@ -38,6 +40,7 @@ import io.github.hwx_xuan.cham.BuildConfig
 import io.github.hwx_xuan.cham.R
 import io.github.hwx_xuan.cham.core.privileged.BackendKind
 import io.github.hwx_xuan.cham.ui.components.Flag
+import io.github.hwx_xuan.cham.ui.components.appLanguage
 import io.github.hwx_xuan.cham.ui.components.HDivider
 import io.github.hwx_xuan.cham.ui.components.SectionCard
 import io.github.hwx_xuan.cham.ui.components.SwitchRow
@@ -100,6 +103,60 @@ fun SettingsScreen(state: ChamUiState, vm: AppViewModel) {
                 }
             }
 
+            SectionCard(title = stringResource(R.string.settings_app_language)) {
+                Text(
+                    stringResource(R.string.settings_app_language_desc),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 12.dp),
+                )
+                Row(
+                    Modifier.padding(top = 8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    listOf(
+                        "system" to R.string.app_language_system,
+                        "zh" to R.string.app_language_zh,
+                        "en" to R.string.app_language_en,
+                    ).forEach { (mode, label) ->
+                        FilterChip(
+                            selected = state.settings.languageMode == mode,
+                            onClick = { vm.setAppLanguageMode(mode) },
+                            label = { Text(stringResource(label)) },
+                        )
+                    }
+                }
+                TextButton(
+                    onClick = {
+                        context.startActivity(Intent(android.provider.Settings.ACTION_LOCALE_SETTINGS))
+                    },
+                    modifier = Modifier.padding(bottom = 6.dp),
+                ) {
+                    Text(stringResource(R.string.open_language_settings))
+                }
+            }
+
+            SectionCard(title = stringResource(R.string.settings_tile)) {
+                Text(
+                    stringResource(R.string.settings_tile_desc),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 12.dp),
+                )
+                Row(
+                    Modifier.padding(top = 8.dp, bottom = 12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    (1..5).forEach { count ->
+                        FilterChip(
+                            selected = state.settings.tileFavoriteCount == count,
+                            onClick = { vm.setTileFavoriteCount(count) },
+                            label = { Text(count.toString()) },
+                        )
+                    }
+                }
+            }
+
             SectionCard(title = stringResource(R.string.settings_behaviour)) {
                 SwitchRow(
                     title = stringResource(R.string.settings_auto_detect),
@@ -149,10 +206,30 @@ fun SettingsScreen(state: ChamUiState, vm: AppViewModel) {
                         Flag(country.code, 32.dp)
                         Spacer(Modifier.width(12.dp))
                         Text(
-                            country.displayName(java.util.Locale.getDefault().language),
+                            country.displayName(appLanguage()),
                             style = MaterialTheme.typography.bodyLarge,
                             modifier = Modifier.weight(1f),
                         )
+                        IconButton(
+                            onClick = { vm.moveFavorite(country.code, -1) },
+                            enabled = index > 0,
+                        ) {
+                            Icon(
+                                Icons.Default.KeyboardArrowUp,
+                                contentDescription = stringResource(R.string.move_up),
+                                modifier = Modifier.size(18.dp),
+                            )
+                        }
+                        IconButton(
+                            onClick = { vm.moveFavorite(country.code, 1) },
+                            enabled = index < state.favorites.lastIndex,
+                        ) {
+                            Icon(
+                                Icons.Default.KeyboardArrowDown,
+                                contentDescription = stringResource(R.string.move_down),
+                                modifier = Modifier.size(18.dp),
+                            )
+                        }
                         IconButton(onClick = { vm.toggleFavorite(country) }) {
                             Icon(
                                 Icons.Default.Close,

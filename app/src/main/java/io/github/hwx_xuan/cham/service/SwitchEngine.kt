@@ -48,9 +48,15 @@ class SwitchEngine(private val container: AppContainer) {
         }
     }
 
-    suspend fun applyCountry(country: Country, consensus: Consensus? = null): QuickResult {
+    suspend fun applyCountry(
+        country: Country,
+        consensus: Consensus? = null,
+        source: SwitchSource = SwitchSource.TILE,
+    ): QuickResult {
         val backend = container.backends.resolve()
         if (!backend.isPrivileged) return QuickResult.NoBackend
+
+        val profile = container.settings.profile(country.code)
 
         val zone = consensus?.candidates?.firstOrNull()?.timeZoneId
             ?: container.defaultZoneFor(country.code)
@@ -59,30 +65,43 @@ class SwitchEngine(private val container: AppContainer) {
         val previousZone = backend.timeZone.current().orEmpty()
         val previousLocale = backend.locale.current().orEmpty()
 
-        when (val result = backend.timeZone.apply(zone)) {
-            is TimeZoneOutcome.Failed -> return QuickResult.Failed(result.reason)
-            is TimeZoneOutcome.Applied -> Unit
+        val appliedZone: String? = if (profile.switchTimeZone) {
+            when (val result = backend.timeZone.apply(zone)) {
+                is TimeZoneOutcome.Failed -> return QuickResult.Failed(result.reason)
+                is TimeZoneOutcome.Applied -> result.zoneId
+            }
+        } else {
+            null
         }
 
-        val language = country.languages.firstOrNull()?.tag
-        val localeOutcome = language?.let { backend.locale.apply(it) }
+        val language = country.languages.firstOrNull { it.isDefault }?.tag
+            ?: country.languages.firstOrNull()?.tag
+        val localeOutcome = if (profile.switchLanguage && language != null) {
+            backend.locale.apply(withRegion(language, country.code))
+        } else {
+            null
+        }
         val appliedLocale = (localeOutcome as? LocaleOutcome.Applied)?.languageTag
         val languageFailed = localeOutcome is LocaleOutcome.Failed
 
         container.settings.recordSwitch(
             fromTimeZone = previousZone,
             fromLocale = previousLocale,
-            toTimeZone = zone,
+            toTimeZone = appliedZone ?: previousZone,
             toLocale = appliedLocale ?: previousLocale,
-            source = SwitchSource.TILE,
+            source = source,
             countryCode = country.code,
         )
 
         return QuickResult.Switched(
             country = country,
-            zoneId = zone,
+            zoneId = appliedZone ?: previousZone,
             languageTag = appliedLocale,
             languageFailed = languageFailed,
         )
     }
+
+    /** A bare language tag such as `ja` becomes `ja-JP`; `cmd locale` needs the region. */
+    private fun withRegion(tag: String, countryCode: String): String =
+        if (tag.isBlank() || tag.contains('-')) tag else "$tag-$countryCode"
 }

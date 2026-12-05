@@ -81,6 +81,47 @@ class SettingsRepository(
     fun displayName(code: String, fallback: String): String =
         load().aliases[code.uppercase()] ?: fallback
 
+    // ---- per-country profiles --------------------------------------------
+
+    fun profile(code: String): CountryProfile =
+        load().profiles[code.uppercase()] ?: CountryProfile()
+
+    fun setProfile(
+        code: String,
+        switchTimeZone: Boolean? = null,
+        switchLanguage: Boolean? = null,
+    ): AppSettings = update { settings ->
+        val key = code.uppercase()
+        val current = settings.profiles[key] ?: CountryProfile()
+        val next = current.copy(
+            switchTimeZone = switchTimeZone ?: current.switchTimeZone,
+            switchLanguage = switchLanguage ?: current.switchLanguage,
+        )
+        settings.copy(profiles = settings.profiles + (key to next))
+    }
+
+    /** Number of favourites the tile walks through, clamped to what exists. */
+    fun tileFavoriteCount(): Int = load().tileFavoriteCount.coerceIn(1, 5)
+
+    fun setTileFavoriteCount(count: Int): AppSettings =
+        update { it.copy(tileFavoriteCount = count.coerceIn(1, 5)) }
+
+    /**
+     * The favourite the tile should switch to next: the one after [lastCode] in
+     * favourite order, wrapping inside the first N favourites.
+     */
+    fun nextTileFavorite(lastCode: String?): String? {
+        val settings = load()
+        val limit = tileFavoriteCount()
+        val cycle = settings.favorites.take(limit)
+        if (cycle.isEmpty()) return null
+        val index = cycle.indexOf(lastCode?.uppercase())
+        return cycle[(index + 1) % cycle.size]
+    }
+
+    fun tileFavoriteAt(index: Int): String? =
+        load().favorites.take(tileFavoriteCount()).getOrNull(index)
+
     // ---- presets ----------------------------------------------------------
 
     fun addPreset(preset: Preset): AppSettings = update { settings ->

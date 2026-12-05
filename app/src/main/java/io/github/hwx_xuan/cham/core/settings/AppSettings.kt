@@ -35,6 +35,16 @@ data class HistoryEntry(
     val source: SwitchSource = SwitchSource.MANUAL,
 )
 
+/**
+ * What switching to a country should touch. Saved per country so a user can keep
+ * their language (or zone) while still following the country profile.
+ */
+@Serializable
+data class CountryProfile(
+    val switchTimeZone: Boolean = true,
+    val switchLanguage: Boolean = true,
+)
+
 @Serializable
 data class AppSettings(
     val version: Int = 1,
@@ -55,4 +65,8 @@ data class AppSettings(
     val autoDetectOnStartup: Boolean = true,
     val detectOnNetworkChange: Boolean = true,
     val keepNotification: Boolean = true,
+    /** Per-country switch preferences, keyed by upper-case ISO code. */
+    val profiles: Map<String, CountryProfile> = emptyMap(),
+    /** How many favourites the quick settings tile cycles through (1..5). */
+    val tileFavoriteCount: Int = 1,
 )

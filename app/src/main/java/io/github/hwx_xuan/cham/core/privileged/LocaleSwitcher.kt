@@ -27,25 +27,88 @@ class LocaleSwitcher(private val runner: ShellRunner) {
             return LocaleOutcome.Unsupported
         }
 
-        val set = runner.run(ShellCommands.setDeviceLocale(languageTag))
-        val after = current()
-        if (after != null && sameLocale(after, languageTag)) {
-            return LocaleOutcome.Applied(after)
+        var lastExit = -1
+        var lastError = ""
+        for (candidate in candidates(languageTag)) {
+            val set = runner.run(ShellCommands.setDeviceLocale(candidate))
+            lastExit = set.exitCode
+            lastError = set.error
+            val after = current()
+            if (after != null && sameLocale(after, candidate)) {
+                return LocaleOutcome.Applied(after)
+            }
         }
 
+        val readback = current() ?: "unknown"
         return LocaleOutcome.Failed(
             buildString {
                 append("could not set $languageTag")
                 append("; exit=")
-                append(set.exitCode)
-                if (set.error.isNotBlank()) {
+                append(lastExit)
+                if (lastError.isNotBlank()) {
                     append("; ")
-                    append(set.error.trim().take(120))
+                    append(lastError.trim().take(120))
                 }
                 append("; readback=")
-                append(after ?: "unknown")
+                append(readback)
             },
         )
+    }
+
+    /**
+     * `cmd locale` is strict: it rejects `zh-CN` and wants the script subtag
+     * (`zh-Hans-CN`). We try the most specific spelling first, then fall back to
+     * the plain language-region form for platforms that accept it.
+     */
+    private fun candidates(languageTag: String): List<String> {
+        val normalized = languageTag.replace('_', '-')
+        val parts = normalized.split('-')
+        val language = parts.first().lowercase()
+        val region = parts.drop(1)
+            .lastOrNull { it.length == 2 && it.all(Char::isLetter) }
+            ?.uppercase()
+            ?: defaultRegion(language)
+        val script = scriptFor(language, region)
+
+        val specific = if (script != null) "$language-$script-$region" else null
+        return listOfNotNull(specific, "$language-$region", normalized)
+            .filter { it.isNotBlank() }
+            .distinct()
+    }
+
+    private fun scriptFor(language: String, region: String): String? = when (language) {
+        "zh" -> if (region in setOf("TW", "HK", "MO")) "Hant" else "Hans"
+        "sr" -> "Cyrl"
+        else -> null
+    }
+
+    private fun defaultRegion(language: String): String = when (language) {
+        "zh" -> "CN"
+        "ja" -> "JP"
+        "ko" -> "KR"
+        "de" -> "DE"
+        "fr" -> "FR"
+        "es" -> "ES"
+        "pt" -> "BR"
+        "ru" -> "RU"
+        "it" -> "IT"
+        "ar" -> "SA"
+        "hi" -> "IN"
+        "th" -> "TH"
+        "vi" -> "VN"
+        "id" -> "ID"
+        "tr" -> "TR"
+        "nl" -> "NL"
+        "pl" -> "PL"
+        "sv" -> "SE"
+        "da" -> "DK"
+        "fi" -> "FI"
+        "no" -> "NO"
+        "cs" -> "CZ"
+        "el" -> "GR"
+        "he" -> "IL"
+        "uk" -> "UA"
+        else -> language.uppercase()
     }
 
     /**

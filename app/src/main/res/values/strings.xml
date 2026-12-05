@@ -96,4 +96,19 @@
     <string name="backend_refresh">Refresh</string>
     <string name="backend_shizuku_requested">Permission requested. Allow it in the Shizuku dialog, then refresh here.</string>
     <string name="backend_shizuku_missing">Shizuku was not found. Please install and start it first.</string>
+    <string name="move_up">Move up</string>
+    <string name="move_down">Move down</string>
+    <string name="profile_scope_title">This country\'s profile</string>
+    <string name="profile_switch_time_zone">Switch time zone</string>
+    <string name="profile_switch_time_zone_desc">Applies this country\'s time zone.</string>
+    <string name="profile_switch_language">Switch language</string>
+    <string name="profile_switch_language_desc">Applies this country\'s official language.</string>
+    <string name="settings_app_language">App language</string>
+    <string name="settings_app_language_desc">Follow the system, or pin Cham to one language.</string>
+    <string name="app_language_system">System</string>
+    <string name="app_language_zh">Chinese</string>
+    <string name="app_language_en">English</string>
+    <string name="settings_tile">Quick settings tile</string>
+    <string name="settings_tile_desc">How many favourites the tile cycles through.</string>
+    <string name="notification_switching">Switching to the next favourite…</string>
 </resources>

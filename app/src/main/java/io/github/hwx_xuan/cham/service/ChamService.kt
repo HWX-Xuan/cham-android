@@ -35,6 +35,10 @@ class ChamService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
             ACTION_DETECT -> scope.launch { runDetect() }
+            ACTION_SWITCH_FAVORITE -> {
+                val code = intent.getStringExtra(EXTRA_COUNTRY)
+                if (code != null) scope.launch { switchFavorite(code) }
+            }
             ACTION_REFRESH -> scope.launch { notifier.update(statusText()) }
         }
         return START_STICKY
@@ -76,6 +80,28 @@ class ChamService : Service() {
         notifier.update(text)
     }
 
+    private suspend fun switchFavorite(code: String) {
+        notifier.update(getString(R.string.notification_switching))
+        val container = application.container
+        val country = container.catalog.find(code)
+        val result = if (country == null) {
+            QuickResult.Failed("no_country")
+        } else {
+            SwitchEngine(container).applyCountry(country)
+        }
+        notifier.update(
+            when (result) {
+                is QuickResult.Switched ->
+                    "${result.country.code} · ${result.zoneId}" +
+                        (result.languageTag?.let { " · $it" } ?: "")
+
+                is QuickResult.Failed -> getString(R.string.notification_failed)
+                is QuickResult.NoBackend -> getString(R.string.notification_no_backend)
+                is QuickResult.NeedsChoice -> getString(R.string.notification_needs_choice)
+            },
+        )
+    }
+
     private fun statusText(): String =
         "${TimeZone.getDefault().id} · ${Locale.getDefault().toLanguageTag()}"
 
@@ -83,6 +109,8 @@ class ChamService : Service() {
         const val NOTIFICATION_ID = 1001
         const val ACTION_DETECT = "io.github.hwx_xuan.cham.service.DETECT"
         const val ACTION_REFRESH = "io.github.hwx_xuan.cham.service.REFRESH"
+        const val ACTION_SWITCH_FAVORITE = "io.github.hwx_xuan.cham.service.SWITCH_FAVORITE"
+        const val EXTRA_COUNTRY = "country"
 
         fun sync(context: Context) {
             context.startService(Intent(context, ChamService::class.java).setAction(ACTION_REFRESH))
@@ -100,6 +128,19 @@ class ChamService : Service() {
 
         fun stop(context: Context) {
             context.stopService(Intent(context, ChamService::class.java))
+        }
+
+        fun switchFavorite(context: Context, countryCode: String) {
+            runCatching {
+                val intent = Intent(context, ChamService::class.java)
+                    .setAction(ACTION_SWITCH_FAVORITE)
+                    .putExtra(EXTRA_COUNTRY, countryCode)
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                    context.startForegroundService(intent)
+                } else {
+                    context.startService(intent)
+                }
+            }
         }
 
         fun startDetect(context: Context) {

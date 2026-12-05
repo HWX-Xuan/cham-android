@@ -95,4 +95,19 @@
     <string name="backend_refresh">刷新</string>
     <string name="backend_shizuku_requested">已向 Shizuku 申请授权，请在弹出的对话框中点允许，然后回到这里点刷新。</string>
     <string name="backend_shizuku_missing">没有检测到 Shizuku，请先安装并启动它。</string>
+    <string name="move_up">上移</string>
+    <string name="move_down">下移</string>
+    <string name="profile_scope_title">本国家配置</string>
+    <string name="profile_switch_time_zone">切换时区</string>
+    <string name="profile_switch_time_zone_desc">应用该国家的时区。</string>
+    <string name="profile_switch_language">切换语言</string>
+    <string name="profile_switch_language_desc">应用该国家的官方语言。</string>
+    <string name="settings_app_language">界面语言</string>
+    <string name="settings_app_language_desc">跟随系统，或固定为某一种语言。</string>
+    <string name="app_language_system">跟随系统</string>
+    <string name="app_language_zh">中文</string>
+    <string name="app_language_en">English</string>
+    <string name="settings_tile">快捷设置磁贴</string>
+    <string name="settings_tile_desc">磁贴轮换的常用国家数量。</string>
+    <string name="notification_switching">正在切换到下一个常用国家…</string>
 </resources>

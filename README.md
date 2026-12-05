@@ -32,9 +32,14 @@
 - **切换时区 + 语言**：通过 Shizuku 或 root 执行 `cmd alarm set-timezone` /
   `cmd locale set-device-locale`，随后**回读校验**；时区回读失败会退回 `setprop`；语言接口
   不可用（Android 13 以下）时给出「打开系统语言设置」按钮。
-- **收藏与常用**：星标收藏国家，首页可只看常用；长按列表项即可收藏 / 取消。
+- **收藏与常用**：星标收藏国家，首页默认进入「常用」，长按列表项即可收藏 / 取消；
+  常用列表可用行内箭头上下排序。
+- **每个国家一份配置**：详情页可分别关闭「切换时区」或「切换语言」，设置随国家保存，
+  默认两项都开——只想换时区、不改系统语言的国家这样处理。
+- **界面语言**：跟随系统 / 固定中文 / 固定 English；首页右上角的「文 A」直达系统语言设置。
 - **常驻通知**：通知栏显示 `当前时区 · 当前语言`，带「识别并切换」按钮。
-- **快捷设置磁贴**：下拉快捷面板一键识别并切换，磁贴副标题显示当前时区。
+- **快捷设置磁贴**：点一下按常用顺序轮换切换（可设定参与轮换的国家数 1–5，像桌面版一样），
+  磁贴图标是变色龙简笔画。
 - **外观**：Material 3，深 / 浅 / 跟随系统，使用变色龙品牌色（不是动态取色），中英双语随系统。
 
 ### 实机验证（vivo V2547A / Android 17 / OriginOS）
@@ -42,10 +47,11 @@
 | 项目 | 结果 |
 | --- | --- |
 | 时区切换 | `Asia/Shanghai` → `Asia/Tokyo`，状态栏时间同步变化，回读一致 ✅ |
-| 语言切换 | `zh-Hans-CN` → `ja-JP`（`cmd locale get-device-locale` 一致），应用随之切成英文 ✅ |
+| 语言切换 | `zh-Hans-CN` → `ja-JP` → 再切回 `zh-Hans-CN`，往返都成功 ✅ |
 | 无权限降级 | 未授权时给出「切换系统设置需要 Shizuku 或 root」并附「设置」入口 ✅ |
 | 常驻通知 | 可见、不可划掉，点击回到应用 ✅ |
-| 快捷设置磁贴 | 一键触发识别，通知状态随之更新 ✅ |
+| 快捷设置磁贴 | 按常用顺序轮换：中国 → 美国（en-US）→ 日本（ja-JP）→ 中国（zh-Hans-CN）✅ |
+| 单国配置 | 关掉「切换语言」后切到中国，时区变、语言保持 `en-US` 不变 ✅ |
 | release 构建 | R8 + resource shrink 后安装启动正常 ✅ |
 
 ### 安装
@@ -53,7 +59,7 @@
 需要 Android 8.0 及以上（切换功能需要 Android 13+ 的 `cmd locale`）。
 
 ```pwsh
-adb install -r dist/Cham-0.2.0-preview.apk
+adb install -r dist/Cham-0.3.0-preview.apk
 ```
 
 国产 ROM（vivo / OPPO / 小米）首次通过 adb 安装会弹「外部来源应用」提示，点**继续安装**
@@ -108,7 +114,10 @@ language records.
 - **Switching**: `cmd alarm set-timezone` and `cmd locale set-device-locale` through Shizuku or
   root, always read back and verified, with a `setprop` fallback for the zone.
 - **UI**: Material 3, light / dark / system, chameleon brand colour, Chinese and English.
-- **Always-on notification** and a **quick settings tile** that both trigger the same flow.
+- **Always-on notification** and a **quick settings tile**: each tap on the tile moves to the next
+  favourite country, with a configurable cycle size (1–5).
+- **Per-country profile**: turn time-zone and language switching on or off for each country.
+- **App language**: follow the system, or pin Cham to Chinese or English.
 
 Runtime notes: Android 8.0+ to install, Android 13+ to switch language. Grant Shizuku from
 Settings → Switching permission, or run as root. Without either, Cham opens the system settings

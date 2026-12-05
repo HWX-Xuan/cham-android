@@ -17,6 +17,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -175,3 +176,8 @@ fun utcOffsetLabel(zoneId: String): String {
     val rest = abs % 60
     return if (rest == 0) "UTC$sign$hours" else "UTC$sign$hours:%02d".format(rest)
 }
+
+/** Language currently used for strings, honouring a pinned app language. */
+@Composable
+fun appLanguage(): String =
+    LocalConfiguration.current.locales[0].language.ifBlank { "en" }

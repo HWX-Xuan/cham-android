@@ -52,9 +52,11 @@ import io.github.hwx_xuan.cham.R
 import io.github.hwx_xuan.cham.core.geo.ConsensusStatus
 import io.github.hwx_xuan.cham.data.Country
 import io.github.hwx_xuan.cham.ui.components.Flag
+import io.github.hwx_xuan.cham.ui.components.appLanguage
 import io.github.hwx_xuan.cham.ui.components.HDivider
 import io.github.hwx_xuan.cham.ui.components.Pill
 import io.github.hwx_xuan.cham.ui.components.SectionCard
+import io.github.hwx_xuan.cham.ui.components.SwitchRow
 import io.github.hwx_xuan.cham.ui.components.utcOffsetLabel
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -62,7 +64,7 @@ import io.github.hwx_xuan.cham.ui.components.utcOffsetLabel
 fun CountrySheet(state: ChamUiState, vm: AppViewModel, snackbar: SnackbarHostState) {
     val country = state.selected ?: return
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    val language = java.util.Locale.getDefault().language
+    val language = appLanguage()
 
     ModalBottomSheet(
         onDismissRequest = vm::dismissSelection,
@@ -83,6 +85,7 @@ fun CountrySheet(state: ChamUiState, vm: AppViewModel, snackbar: SnackbarHostSta
 
                 ZonePicker(state, vm)
                 LanguagePicker(state, vm)
+                ProfileScope(state, vm, country)
 
                 ApplyRow(state, vm, country)
 
@@ -349,6 +352,29 @@ private fun LanguagePicker(state: ChamUiState, vm: AppViewModel) {
                     },
                 )
             }
+        }
+    }
+}
+
+@Composable
+private fun ProfileScope(state: ChamUiState, vm: AppViewModel, country: Country) {
+    val profile = state.settings.profiles[country.code.uppercase()]
+        ?: io.github.hwx_xuan.cham.core.settings.CountryProfile()
+    SectionCard(title = stringResource(R.string.profile_scope_title)) {
+        Column(Modifier.padding(vertical = 4.dp)) {
+            SwitchRow(
+                title = stringResource(R.string.profile_switch_time_zone),
+                subtitle = stringResource(R.string.profile_switch_time_zone_desc),
+                checked = profile.switchTimeZone,
+                onCheckedChange = vm::setProfileSwitchTimeZone,
+            )
+            HDivider()
+            SwitchRow(
+                title = stringResource(R.string.profile_switch_language),
+                subtitle = stringResource(R.string.profile_switch_language_desc),
+                checked = profile.switchLanguage,
+                onCheckedChange = vm::setProfileSwitchLanguage,
+            )
         }
     }
 }

@@ -19,11 +19,14 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.outlined.MyLocation
 import androidx.compose.material.icons.outlined.StarBorder
+import androidx.compose.material.icons.outlined.Translate
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
@@ -37,21 +40,26 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import android.content.Context
+import android.content.Intent
+import android.provider.Settings
 import io.github.hwx_xuan.cham.R
 import io.github.hwx_xuan.cham.core.geo.ConsensusStatus
 import io.github.hwx_xuan.cham.data.Country
 import io.github.hwx_xuan.cham.ui.components.BrandMark
 import io.github.hwx_xuan.cham.ui.components.Flag
+import io.github.hwx_xuan.cham.ui.components.appLanguage
 import io.github.hwx_xuan.cham.ui.components.SectionCard
 import io.github.hwx_xuan.cham.ui.components.utcOffsetLabel
 
 @Composable
 fun HomeScreen(state: ChamUiState, vm: AppViewModel) {
-    val language = java.util.Locale.getDefault().language
+    val language = appLanguage()
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -132,8 +140,14 @@ fun HomeScreen(state: ChamUiState, vm: AppViewModel) {
                 language = language,
                 favorite = state.settings.favorites.contains(country.code.uppercase()),
                 selected = state.selected?.code == country.code,
+                reorderable = state.showFavorites && state.query.isBlank(),
+                canMoveUp = state.favorites.indexOfFirst { it.code == country.code } > 0,
+                canMoveDown = state.favorites.indexOfFirst { it.code == country.code } in
+                    0 until state.favorites.lastIndex,
                 onClick = { vm.select(country) },
                 onLongClick = { vm.toggleFavorite(country) },
+                onMoveUp = { vm.moveFavorite(country.code, -1) },
+                onMoveDown = { vm.moveFavorite(country.code, 1) },
             )
         }
     }
@@ -141,6 +155,7 @@ fun HomeScreen(state: ChamUiState, vm: AppViewModel) {
 
 @Composable
 private fun Header(state: ChamUiState, vm: AppViewModel) {
+    val context = LocalContext.current
     Column {
         Row(verticalAlignment = Alignment.CenterVertically) {
             BrandMark(48.dp)
@@ -155,6 +170,12 @@ private fun Header(state: ChamUiState, vm: AppViewModel) {
             }
             IconButton(onClick = { vm.detectLocation() }) {
                 Icon(Icons.Outlined.MyLocation, contentDescription = stringResource(R.string.detect_button))
+            }
+            IconButton(onClick = { openSystemLanguageSettings(context) }) {
+                Icon(
+                    Icons.Outlined.Translate,
+                    contentDescription = stringResource(R.string.open_language_settings),
+                )
             }
             IconButton(onClick = vm::openSettings) {
                 Icon(Icons.Default.Settings, contentDescription = stringResource(R.string.settings_title))
@@ -248,8 +269,13 @@ private fun CountryRow(
     language: String,
     favorite: Boolean,
     selected: Boolean,
+    reorderable: Boolean,
+    canMoveUp: Boolean,
+    canMoveDown: Boolean,
     onClick: () -> Unit,
     onLongClick: () -> Unit,
+    onMoveUp: () -> Unit,
+    onMoveDown: () -> Unit,
 ) {
     Surface(
         modifier = Modifier
@@ -303,6 +329,27 @@ private fun CountryRow(
                     modifier = Modifier.size(18.dp),
                 )
             }
+            if (reorderable) {
+                IconButton(onClick = onMoveUp, enabled = canMoveUp, modifier = Modifier.size(34.dp)) {
+                    Icon(
+                        Icons.Default.KeyboardArrowUp,
+                        contentDescription = stringResource(R.string.move_up),
+                        modifier = Modifier.size(20.dp),
+                    )
+                }
+                IconButton(onClick = onMoveDown, enabled = canMoveDown, modifier = Modifier.size(34.dp)) {
+                    Icon(
+                        Icons.Default.KeyboardArrowDown,
+                        contentDescription = stringResource(R.string.move_down),
+                        modifier = Modifier.size(20.dp),
+                    )
+                }
+                Spacer(Modifier.width(2.dp))
+            }
         }
     }
+}
+
+private fun openSystemLanguageSettings(context: Context) {
+    runCatching { context.startActivity(Intent(Settings.ACTION_LOCALE_SETTINGS)) }
 }
