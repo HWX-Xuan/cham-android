@@ -58,9 +58,14 @@
 
 需要 Android 8.0 及以上（切换功能需要 Android 13+ 的 `cmd locale`）。
 
+从 [Releases](https://github.com/HWX_Xuan/cham-android/releases) 下载 `Cham-0.3.1.apk`：
+
 ```pwsh
-adb install -r dist/Cham-0.3.0-preview.apk
+adb install -r Cham-0.3.1.apk
 ```
+
+签名证书 SHA-256：`4F:2B:DE:43:E1:B5:12:DE:4A:A4:CC:33:CC:E3:56:6B:DF:14:4D:15:97:3D:2D:95:9F:56:F4:3A:86:B5:5B:4C`。
+签名材料不在仓库中，构建与签名步骤见 [docs/SIGNING.md](docs/SIGNING.md)。
 
 国产 ROM（vivo / OPPO / 小米）首次通过 adb 安装会弹「外部来源应用」提示，点**继续安装**
 并完成身份验证即可。若出现 `INSTALL_FAILED_ABORTED: User rejected permissions`，

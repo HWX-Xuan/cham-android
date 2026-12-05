@@ -1,4 +1,5 @@
-﻿import org.jetbrains.kotlin.gradle.dsl.JvmTarget
+import java.util.Properties
+import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
 plugins {
     alias(libs.plugins.android.application)
@@ -22,11 +23,37 @@ android {
         resourceConfigurations += listOf("en", "zh-rCN")
     }
 
+    // The signing material never lives in the repository: point
+    // CHAM_KEYSTORE_PROPERTIES at a properties file (see docs/SIGNING.md) and
+    // release builds are signed; without it they stay unsigned.
+    val keystorePropertiesFile = System.getenv("CHAM_KEYSTORE_PROPERTIES")
+        ?.let { file(it) }
+        ?.takeIf { it.isFile }
+    val keystoreProperties = Properties().apply {
+        if (keystorePropertiesFile != null) {
+            keystorePropertiesFile.inputStream().use { load(it) }
+        }
+    }
+
+    signingConfigs {
+        if (keystorePropertiesFile != null) {
+            create("release") {
+                storeFile = file(keystoreProperties.getProperty("storeFile"))
+                storePassword = keystoreProperties.getProperty("storePassword")
+                keyAlias = keystoreProperties.getProperty("keyAlias")
+                keyPassword = keystoreProperties.getProperty("keyPassword")
+            }
+        }
+    }
+
     buildTypes {
         release {
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+            if (keystorePropertiesFile != null) {
+                signingConfig = signingConfigs.getByName("release")
+            }
         }
     }
 
