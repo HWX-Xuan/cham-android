@@ -3,6 +3,22 @@
 本文件记录 Cham 的所有重要变更。格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，
 版本号遵循[语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [0.3.1] - 2026-12-05
+
+### 新增
+
+- 长按桌面图标直接切到常用国家：每个常用国家一条快捷方式，显示数量 1–5 可调（设置页「图标快捷方式」）。
+
+### 变更
+
+- 快捷设置磁贴只在前两个常用国家之间来回切换，点一次换一个。
+- 设置页「磁贴数量」改名「图标快捷方式」，说明改为长按图标可用的快捷方式数量。
+
+### 修复
+
+- 首页「文 A」按钮在 vivo OriginOS 上点了没反应：系统语言页的 Intent 在这个 ROM 上不可直接解析，
+  现在依次回退到 `android.settings.LANGUAGE_SETTINGS` 与「设置」主页，并逐个做 Activity 预检。
+
 ## [0.3.0] - 2026-12-05
 
 ### 新增
@@ -49,6 +65,7 @@
 - IP 共识层（6 个接口、并行 + 超时、一致 / 冲突 / 失败三态）与设置仓储。
 - Shizuku / root / 无权限三种切换后端，以及时区与语言的回读校验。
 
+[0.3.1]: https://github.com/HWX_Xuan/cham-android/compare/v0.3.0...v0.3.1
 [0.3.0]: https://github.com/HWX_Xuan/cham-android/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/HWX_Xuan/cham-android/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/HWX_Xuan/cham-android/releases/tag/v0.1.0

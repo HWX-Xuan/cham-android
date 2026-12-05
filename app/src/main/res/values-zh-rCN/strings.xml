@@ -110,4 +110,7 @@
     <string name="settings_tile">快捷设置磁贴</string>
     <string name="settings_tile_desc">磁贴轮换的常用国家数量。</string>
     <string name="notification_switching">正在切换到下一个常用国家…</string>
+    <string name="shortcut_switched">已切换到 %1$s</string>
+    <string name="settings_shortcuts">图标快捷方式</string>
+    <string name="settings_shortcuts_desc">长按 Cham 图标可直接切到常用国家。选择显示几个。</string>
 </resources>

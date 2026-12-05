@@ -10,9 +10,9 @@ import io.github.hwx_xuan.cham.container
 import kotlinx.coroutines.runBlocking
 
 /**
- * One tap cycles through the favourite countries, so two favourites give you a
- * two-country toggle from the shade. The subtitle shows where the next tap
- * would take you, which also documents the rotation without opening the app.
+ * The tile toggles between the first two favourite countries: one tap goes to
+ * the other one. The subtitle names the country the next tap will pick, so the
+ * toggle is readable without opening the app.
  */
 class ChamTileService : TileService() {
 
@@ -26,7 +26,7 @@ class ChamTileService : TileService() {
 
         val container = application.container
         val settings = runCatching { container.settings.load() }.getOrNull()
-        val next = settings?.let { container.settings.nextTileFavorite(it.lastSwitch?.countryCode) }
+        val next = settings?.let { container.settings.nextTileFavorite(it.lastSwitch?.countryCode, limit = 2) }
         val country = next?.let { container.catalog.find(it) }
 
         if (country == null) {
@@ -46,7 +46,7 @@ class ChamTileService : TileService() {
         val tile = qsTile ?: return
         val container = application.container
         val settings = runCatching { container.settings.load() }.getOrNull()
-        val nextCode = settings?.let { container.settings.nextTileFavorite(it.lastSwitch?.countryCode) }
+        val nextCode = settings?.let { container.settings.nextTileFavorite(it.lastSwitch?.countryCode, limit = 2) }
         val nextCountry = nextCode?.let { container.catalog.find(it) }
 
         tile.label = getString(R.string.tile_label)

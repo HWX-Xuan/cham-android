@@ -100,8 +100,8 @@ class SettingsRepository(
         settings.copy(profiles = settings.profiles + (key to next))
     }
 
-    /** Number of favourites the tile walks through, clamped to what exists. */
-    fun tileFavoriteCount(): Int = load().tileFavoriteCount.coerceIn(1, 5)
+    /** How many favourites get an app-icon shortcut, clamped to 1..5. */
+    fun shortcutCount(): Int = load().tileFavoriteCount.coerceIn(1, 5)
 
     fun setTileFavoriteCount(count: Int): AppSettings =
         update { it.copy(tileFavoriteCount = count.coerceIn(1, 5)) }
@@ -110,17 +110,16 @@ class SettingsRepository(
      * The favourite the tile should switch to next: the one after [lastCode] in
      * favourite order, wrapping inside the first N favourites.
      */
-    fun nextTileFavorite(lastCode: String?): String? {
+    fun nextTileFavorite(lastCode: String?, limit: Int = 2): String? {
         val settings = load()
-        val limit = tileFavoriteCount()
-        val cycle = settings.favorites.take(limit)
+        val cycle = settings.favorites.take(limit.coerceAtLeast(1))
         if (cycle.isEmpty()) return null
         val index = cycle.indexOf(lastCode?.uppercase())
         return cycle[(index + 1) % cycle.size]
     }
 
     fun tileFavoriteAt(index: Int): String? =
-        load().favorites.take(tileFavoriteCount()).getOrNull(index)
+        load().favorites.take(shortcutCount()).getOrNull(index)
 
     // ---- presets ----------------------------------------------------------
 

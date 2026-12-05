@@ -111,4 +111,7 @@
     <string name="settings_tile">Quick settings tile</string>
     <string name="settings_tile_desc">How many favourites the tile cycles through.</string>
     <string name="notification_switching">Switching to the next favourite…</string>
+    <string name="shortcut_switched">Switched to %1$s</string>
+    <string name="settings_shortcuts">App icon shortcuts</string>
+    <string name="settings_shortcuts_desc">Long-press the Cham icon to switch straight to a favourite. Choose how many to show.</string>
 </resources>

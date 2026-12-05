@@ -16,6 +16,7 @@ import io.github.hwx_xuan.cham.core.settings.AppSettings
 import io.github.hwx_xuan.cham.core.settings.SwitchSource
 import io.github.hwx_xuan.cham.data.Country
 import io.github.hwx_xuan.cham.service.ChamService
+import io.github.hwx_xuan.cham.service.ShortcutPublisher
 import java.util.Locale
 import java.util.TimeZone
 import kotlinx.coroutines.Dispatchers
@@ -101,6 +102,8 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                 currentLocale = locale,
             )
         }
+        // Favourites may have changed while the app was closed.
+        runCatching { ShortcutPublisher.sync(getApplication()) }
     }
 
     // ---- navigation -------------------------------------------------------
@@ -136,6 +139,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                 ),
             )
         }
+        refreshShortcuts()
     }
 
     // ---- selection --------------------------------------------------------
@@ -431,6 +435,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                 results = filter(settings, it.query, it.showFavorites),
             )
         }
+        refreshShortcuts()
     }
 
     fun setKeepNotification(enabled: Boolean) {
@@ -444,6 +449,13 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         _state.update {
             it.copy(settings = settings, favorites = favoriteCountries(settings))
         }
+        refreshShortcuts()
+    }
+
+    /** Keeps the launcher shortcuts in step with favourites and their order. */
+    private fun refreshShortcuts() {
+        val context = getApplication<Application>()
+        viewModelScope.launch(Dispatchers.IO) { ShortcutPublisher.sync(context) }
     }
 
     // ---- helpers ----------------------------------------------------------

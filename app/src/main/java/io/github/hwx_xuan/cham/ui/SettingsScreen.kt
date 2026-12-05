@@ -136,9 +136,9 @@ fun SettingsScreen(state: ChamUiState, vm: AppViewModel) {
                 }
             }
 
-            SectionCard(title = stringResource(R.string.settings_tile)) {
+            SectionCard(title = stringResource(R.string.settings_shortcuts)) {
                 Text(
-                    stringResource(R.string.settings_tile_desc),
+                    stringResource(R.string.settings_shortcuts_desc),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(top = 12.dp),

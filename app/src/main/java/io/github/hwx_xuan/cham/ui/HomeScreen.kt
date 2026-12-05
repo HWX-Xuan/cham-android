@@ -351,5 +351,16 @@ private fun CountryRow(
 }
 
 private fun openSystemLanguageSettings(context: Context) {
-    runCatching { context.startActivity(Intent(Settings.ACTION_LOCALE_SETTINGS)) }
+    // Some Chinese ROMs do not resolve ACTION_LOCALE_SETTINGS, so try the
+    // vendor-specific and generic settings entry points before giving up.
+    val candidates = listOf(
+        Intent(Settings.ACTION_LOCALE_SETTINGS),
+        Intent("android.settings.LANGUAGE_SETTINGS"),
+        Intent(Settings.ACTION_SETTINGS),
+    )
+    for (intent in candidates) {
+        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        if (context.packageManager.resolveActivity(intent, 0) == null) continue
+        if (runCatching { context.startActivity(intent) }.isSuccess) return
+    }
 }
