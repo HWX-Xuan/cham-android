@@ -65,7 +65,7 @@
 - IP 共识层（6 个接口、并行 + 超时、一致 / 冲突 / 失败三态）与设置仓储。
 - Shizuku / root / 无权限三种切换后端，以及时区与语言的回读校验。
 
-[0.3.1]: https://github.com/HWX_Xuan/cham-android/compare/v0.3.0...v0.3.1
-[0.3.0]: https://github.com/HWX_Xuan/cham-android/compare/v0.2.0...v0.3.0
-[0.2.0]: https://github.com/HWX_Xuan/cham-android/compare/v0.1.0...v0.2.0
-[0.1.0]: https://github.com/HWX_Xuan/cham-android/releases/tag/v0.1.0
+[0.3.1]: https://github.com/HWX-Xuan/cham-android/compare/v0.3.0...v0.3.1
+[0.3.0]: https://github.com/HWX-Xuan/cham-android/compare/v0.2.0...v0.3.0
+[0.2.0]: https://github.com/HWX-Xuan/cham-android/compare/v0.1.0...v0.2.0
+[0.1.0]: https://github.com/HWX-Xuan/cham-android/releases/tag/v0.1.0

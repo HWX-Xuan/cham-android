@@ -69,7 +69,7 @@ Android 应用。
 系统要求 Android 8.0（API 26）及以上；语言切换依赖 Android 13+ 的 `cmd locale`，更老的系统会  
 退回系统语言设置页。
 
-从 [Releases](https://github.com/HWX_Xuan/cham-android/releases) 下载最新的 `Cham-<version>.apk`：
+从 [Releases](https://github.com/HWX-Xuan/cham-android/releases) 下载最新的 `Cham-<version>.apk`：
 
 ```pwsh
 adb install -r Cham-0.3.1.apk

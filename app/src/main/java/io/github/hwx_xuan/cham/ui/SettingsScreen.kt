@@ -278,12 +278,12 @@ fun SettingsScreen(state: ChamUiState, vm: AppViewModel) {
                         context.startActivity(
                             Intent(
                                 Intent.ACTION_VIEW,
-                                Uri.parse("https://github.com/HWX_Xuan/cham-android"),
+                                Uri.parse("https://github.com/HWX-Xuan/cham-android"),
                             ),
                         )
                     },
                 ) {
-                    Text("github.com/HWX_Xuan/cham-android")
+                    Text("github.com/HWX-Xuan/cham-android")
                 }
                 Text(
                     stringResource(R.string.about_version, BuildConfig.VERSION_NAME),
