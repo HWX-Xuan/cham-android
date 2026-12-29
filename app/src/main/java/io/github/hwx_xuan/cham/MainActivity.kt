@@ -34,6 +34,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
 import androidx.activity.compose.LocalActivityResultRegistryOwner
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
@@ -47,6 +48,7 @@ import io.github.hwx_xuan.cham.ui.HomeScreen
 import io.github.hwx_xuan.cham.ui.MessageAction
 import io.github.hwx_xuan.cham.ui.Screen
 import io.github.hwx_xuan.cham.ui.SettingsScreen
+import io.github.hwx_xuan.cham.ui.components.openSystemLanguageSettings
 import io.github.hwx_xuan.cham.ui.theme.ChamTheme
 import io.github.hwx_xuan.cham.service.ChamService
 import android.content.res.Configuration
@@ -81,8 +83,8 @@ private fun ChamApp(vm: AppViewModel = viewModel()) {
             }
         }
 
-        LaunchedEffect(state.ready, state.settings.keepNotification) {
-            if (state.ready && state.settings.keepNotification) {
+        LaunchedEffect(state.ready, state.settings.keepNotification, state.settings.autoSwitch) {
+            if (state.ready && (state.settings.keepNotification || state.settings.autoSwitch)) {
                 ChamService.start(context)
             }
         }
@@ -102,9 +104,7 @@ private fun ChamApp(vm: AppViewModel = viewModel()) {
             if (result == SnackbarResult.ActionPerformed) {
                 when (message.action) {
                     MessageAction.OPEN_SETTINGS -> vm.openSettings()
-                    MessageAction.OPEN_LANGUAGE_SETTINGS -> runCatching {
-                        context.startActivity(Intent(Settings.ACTION_LOCALE_SETTINGS))
-                    }
+                    MessageAction.OPEN_LANGUAGE_SETTINGS -> openSystemLanguageSettings(context)
 
                     MessageAction.NONE -> Unit
                 }
@@ -113,7 +113,15 @@ private fun ChamApp(vm: AppViewModel = viewModel()) {
         }
 
         Scaffold(
-            snackbarHost = { SnackbarHost(snackbar) },
+            containerColor = androidx.compose.material3.MaterialTheme.colorScheme.surface,
+            snackbarHost = {
+                SnackbarHost(snackbar) { data ->
+                    androidx.compose.material3.Snackbar(
+                        snackbarData = data,
+                        shape = androidx.compose.foundation.shape.RoundedCornerShape(20.dp),
+                    )
+                }
+            },
         ) { padding ->
             Box(
                 Modifier

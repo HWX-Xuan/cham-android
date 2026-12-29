@@ -15,6 +15,9 @@ class TimeZoneSwitcher(private val runner: ShellRunner) {
 
     suspend fun apply(zoneId: String): TimeZoneOutcome {
         if (zoneId.isBlank()) return TimeZoneOutcome.Failed("empty zone id")
+        if (!ShellCommands.isValidTimeZoneId(zoneId)) {
+            return TimeZoneOutcome.Failed("invalid zone id: $zoneId")
+        }
 
         runner.run(ShellCommands.DISABLE_AUTO_TIME_ZONE)
 

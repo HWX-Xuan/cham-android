@@ -21,6 +21,9 @@ class LocaleSwitcher(private val runner: ShellRunner) {
 
     suspend fun apply(languageTag: String): LocaleOutcome {
         if (languageTag.isBlank()) return LocaleOutcome.Failed("empty language tag")
+        if (!ShellCommands.isValidLanguageTag(languageTag)) {
+            return LocaleOutcome.Failed("invalid language tag: $languageTag")
+        }
 
         val before = runner.run(ShellCommands.READ_DEVICE_LOCALE)
         if (!before.succeeded) {

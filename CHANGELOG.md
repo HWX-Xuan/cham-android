@@ -3,6 +3,49 @@
 本文件记录 Cham 的所有重要变更。格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，
 版本号遵循[语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [0.4.0] - 2026-12-29
+
+### 新增
+
+- **Material 3 Expressive 全新界面重设计**：
+  - 全套 5 级 tonal surface 容器色板（深浅色同步适配边缘到边缘系统栏），新增暗色冷启动主题
+    （`values-night/themes.xml`）消除深色模式启动白屏闪烁。
+  - 首页升级为 12 瓣花瓣品牌图标、等宽数字（`tnum`）实时时钟 Hero 卡片、对齐状态胶囊、弹簧形变
+    分段控件（常用 / 全部）与高可读性国家列表卡片。
+  - 国家详情面板与设置页全面焕新：高对比度权限状态卡、带勾选态的 Expressive 开关、配置状态标签
+    与流畅过渡动画。
+- **独立国家配置文件（`files/country_profiles.json`）**：
+  - 将每个国家的时区、语言偏好及开关配置原子持久化到独立 JSON 配置文件，与 DataStore 偏好分离。
+  - 记住每次在详情页选择的时区与语言；选择「**保持当前语言**」后，后续切换默认沿用保持当前语言，
+    不再强行改回国家默认语言，且「切换语言」开关与下拉菜单自动双向同步。
+  - 详情页支持单国配置重置，设置页新增已保存配置统计与一键清空自定义配置。
+- **自动检测与自动切换完整闭环**：
+  - 手动开启「启动时自动识别」或「自动切换」后，真实接入启动检测与网络变化监听
+    （`ConnectivityManager.NetworkCallback`，仅开启时注册、3 秒防抖、关闭或销毁即注销）。
+  - 接入 10 分钟同国自动切换冷却，并完整支持「先询问仅通知」模式。
+- **单元测试扩展**：新增 5 项测试（共 47 项），覆盖 `country_profiles.json` 持久化与「保持当前语言」
+  记忆、`v1 → v2` 迁移、10 分钟冷却与命令参数注入拦截。
+
+### 变更
+
+- **自动检测与自动更新默认全部关闭**：`autoDetectOnStartup`、`detectOnNetworkChange`、
+  `autoSwitch` 与 `autoCheckUpdate` 默认均设为关闭；旧版本（`v1 → v2`）升级时自动迁移关闭历史开启的
+  自动探测项，并在设置页明确说明本应用无后台自动更新。
+- 快捷设置磁贴副标题优先展示目标国家已保存的自定义时区城市。
+
+### 修复
+
+- **Shell 命令参数安全校验**：执行时区与语言切换命令前对时区 ID 与 BCP-47 语言标签做严格正则白名单
+  校验，拒绝包含 shell 元字符的非法输入。
+- **线程安全与主线程减负**：为 `SettingsRepository` 增加并发锁；将 ViewModel 与前台服务的配置读写及
+  Shell 状态检测全部移至 `Dispatchers.IO`；移除快捷设置磁贴中的主线程 `runBlocking` 阻塞。
+- **生命周期与泄漏修复**：修复 `AppViewModel` 中 Shizuku 权限监听器未在 `onCleared()` 注销的问题；
+  `ShortcutSwitchActivity` 改用 `lifecycleScope` 替代独立协程作用域。
+- **语言与 ROM 兼容一致性**：固定界面语言后，磁贴与桌面快捷方式同步显示对应语言的国家名；统一系统
+  语言设置页跳转逻辑，在国产 ROM 上采用三级 Intent 回退。
+- 消除 `setProfileSwitchTimeZone` 的重复写入与 Compose 废弃图标警告；修正文档中的 GitHub 用户名链接
+  （`HWX_Xuan` → `HWX-Xuan`）。
+
 ## [0.3.1] - 2026-12-05
 
 ### 新增
@@ -65,6 +108,7 @@
 - IP 共识层（6 个接口、并行 + 超时、一致 / 冲突 / 失败三态）与设置仓储。
 - Shizuku / root / 无权限三种切换后端，以及时区与语言的回读校验。
 
+[0.4.0]: https://github.com/HWX-Xuan/cham-android/compare/v0.3.1...v0.4.0
 [0.3.1]: https://github.com/HWX-Xuan/cham-android/compare/v0.3.0...v0.3.1
 [0.3.0]: https://github.com/HWX-Xuan/cham-android/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/HWX-Xuan/cham-android/compare/v0.1.0...v0.2.0

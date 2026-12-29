@@ -26,7 +26,71 @@ class SettingsRepositoryTest {
         assertEquals("system", settings.languageMode)
         assertTrue(settings.favorites.isEmpty())
         assertFalse(settings.autoSwitch)
+        assertFalse(settings.autoDetectOnStartup)
+        assertFalse(settings.detectOnNetworkChange)
+        assertFalse(settings.autoCheckUpdate)
+        assertFalse(settings.lastKeepLanguage)
         assertFalse(settings.manualOnly)
+    }
+
+    @Test
+    fun `per-country config persists time zone, keep-language choice and reloads from config file`() {
+        val storage = MemoryStorage()
+        var profilesRaw: String? = null
+        val profilesStorage = object : CountryProfilesStorage {
+            override fun read(): String? = profilesRaw
+            override fun write(value: String) {
+                profilesRaw = value
+            }
+        }
+        val repository = SettingsRepository(storage, maxHistory = 3, now = { clock }, profilesStorage = profilesStorage)
+
+        // User chooses a specific US zone and "Keep current language" ("").
+        repository.rememberCountrySelection("us", "America/Los_Angeles", "")
+        assertTrue(profilesRaw?.contains("America/Los_Angeles") == true)
+        assertTrue(profilesRaw?.contains("\"defaultKeepLanguage\": true") == true)
+
+        // Fresh repository reading back from storage + country_profiles.json:
+        val reloaded = SettingsRepository(storage, maxHistory = 3, now = { clock }, profilesStorage = profilesStorage)
+        assertEquals(
+            "America/Los_Angeles",
+            reloaded.resolveTimeZoneFor("US", listOf("America/New_York", "America/Los_Angeles"), "America/New_York"),
+        )
+        // Reopening US defaults to "Keep current language" ("").
+        assertEquals("", reloaded.resolveLanguageFor("US", "en"))
+        // Opening another unconfigured country (JP) also defaults to "Keep current language" because last switch chose it.
+        assertEquals("", reloaded.resolveLanguageFor("JP", "ja"))
+
+        // Now user explicitly selects Japanese for JP.
+        reloaded.rememberLanguage("JP", "ja")
+        assertEquals("ja", reloaded.resolveLanguageFor("JP", "ja"))
+        // US still keeps its own saved "Keep current language" choice!
+        assertEquals("", reloaded.resolveLanguageFor("US", "en"))
+        // A brand-new country DE now falls back to its default language since last switch was not keep-language.
+        assertEquals("de", reloaded.resolveLanguageFor("DE", "de"))
+        // Choosing "Keep current language" syncs switchLanguage to false; choosing a real language flips it back to true.
+        assertFalse(reloaded.profile("US").switchLanguage)
+        assertTrue(reloaded.profile("JP").switchLanguage)
+    }
+
+    @Test
+    fun `auto-switch enforces opt-in, country change, and 10-minute cooldown`() {
+        val repository = repo()
+        // Disabled by default
+        assertFalse(repository.shouldAutoSwitchTo("JP"))
+
+        repository.update { it.copy(autoSwitch = true) }
+        assertTrue(repository.shouldAutoSwitchTo("JP"))
+
+        // Triggering records cooldown and last country
+        repository.markAutoSwitchTriggered("JP")
+        assertFalse(repository.shouldAutoSwitchTo("JP"))
+        assertFalse(repository.shouldAutoSwitchTo("US")) // within 10-minute cooldown
+
+        // After 10 minutes, switching to a new country is allowed, same country still skipped
+        clock += SettingsRepository.AUTO_SWITCH_COOLDOWN_MS
+        assertFalse(repository.shouldAutoSwitchTo("JP"))
+        assertTrue(repository.shouldAutoSwitchTo("US"))
     }
 
     @Test
@@ -132,6 +196,17 @@ class SettingsRepositoryTest {
         val storage = MemoryStorage("{not json")
         val settings = repo(storage).load()
         assertTrue(settings.favorites.isEmpty())
+    }
+
+    @Test
+    fun `v1 settings migrate auto-detect defaults to off`() {
+        val storage = MemoryStorage("""{"version":1,"autoDetectOnStartup":true,"detectOnNetworkChange":true,"favorites":["JP"]}""")
+        val settings = repo(storage).load()
+        assertEquals(2, settings.version)
+        assertFalse(settings.autoDetectOnStartup)
+        assertFalse(settings.detectOnNetworkChange)
+        assertFalse(settings.autoCheckUpdate)
+        assertEquals(listOf("JP"), settings.favorites)
     }
 
     @Test

@@ -84,6 +84,7 @@
     <string name="notification_channel_desc">在通知栏里显示当前时区与语言。</string>
     <string name="notification_action_detect">识别并切换</string>
     <string name="notification_detecting">正在识别位置…</string>
+    <string name="notification_ask_switch">检测到位置变化：%s，点击打开 Cham 切换</string>
     <string name="notification_needs_choice">多个接口结果不一致，请打开 Cham 选择</string>
     <string name="notification_no_backend">需要 Shizuku 或 root</string>
     <string name="notification_failed">无法识别位置</string>
@@ -113,4 +114,23 @@
     <string name="shortcut_switched">已切换到 %1$s</string>
     <string name="settings_shortcuts">图标快捷方式</string>
     <string name="settings_shortcuts_desc">长按 Cham 图标可直接切到常用国家。选择显示几个。</string>
+    <string name="profile_saved_badge">已存配置</string>
+    <string name="profile_keep_lang_badge">保持语言</string>
+    <string name="profile_reset">恢复默认</string>
+    <string name="profile_reset_done">已恢复 %s 的默认配置</string>
+    <string name="profiles_config_title">国家配置文件</string>
+    <string name="profiles_config_desc">每个国家的时区与语言选择均保存在 country_profiles.json，下次切换自动沿用上次选择。</string>
+    <string name="profiles_saved_count">已记忆 %d 个国家配置</string>
+    <string name="profiles_keep_lang_active">下次默认：保持当前语言</string>
+    <string name="profiles_keep_lang_inactive">下次默认：跟随目标国家语言</string>
+    <string name="profiles_clear_all">清除全部自定义配置</string>
+    <string name="profiles_cleared">已清除全部国家自定义配置</string>
+    <string name="settings_auto_update_off">自动检查更新与启动联网检测均已默认关闭，仅在你主动操作时联网。</string>
+    <string name="hero_quick_detect">IP 定位</string>
+    <string name="hero_system_lang">系统语言</string>
+    <string name="hero_undo">撤销上次</string>
+    <string name="hero_ready_shizuku">Shizuku 就绪</string>
+    <string name="hero_ready_root">Root 就绪</string>
+    <string name="hero_needs_setup">需授权权限</string>
+    <string name="apply_preview_keep">保持当前语言</string>
 </resources>

@@ -17,14 +17,16 @@ sealed interface QuickResult {
         val languageFailed: Boolean,
     ) : QuickResult
 
+    data class AskBeforeSwitch(val country: Country, val zoneId: String) : QuickResult
     data class NeedsChoice(val consensus: Consensus) : QuickResult
     data class Failed(val reason: String) : QuickResult
+    data object Unchanged : QuickResult
     data object NoBackend : QuickResult
 }
 
 /**
  * Detects the current country and applies it without any UI, so the tile, the
- * notification action and the activity all share one code path.
+ * notification action, automatic network switching and the activity all share one code path.
  */
 class SwitchEngine(private val container: AppContainer) {
 
@@ -44,8 +46,54 @@ class SwitchEngine(private val container: AppContainer) {
         return when (consensus.status) {
             ConsensusStatus.FAILED -> QuickResult.Failed("no_consensus")
             ConsensusStatus.CONFLICT -> QuickResult.NeedsChoice(consensus)
-            ConsensusStatus.UNANIMOUS -> applyCountry(country, consensus)
+            ConsensusStatus.UNANIMOUS -> applyCountry(country, consensus, source = SwitchSource.IP_DETECTION)
         }
+    }
+
+    /**
+     * Background auto-switch entry point honoring [AppSettings.autoSwitch],
+     * the 10-minute cooldown, and [AppSettings.notifyOnly].
+     */
+    suspend fun detectAndAutoSwitch(): QuickResult {
+        val settings = container.settings.load()
+        if (!settings.autoSwitch) return QuickResult.Unchanged
+
+        val consensus = container.geo.resolve(
+            ip = null,
+            knownCountries = container.catalog.countries.map { it.code }.toSet(),
+            isValidZone = container::isValidZone,
+            defaultZone = container::defaultZoneFor,
+        )
+        if (consensus.status != ConsensusStatus.UNANIMOUS) {
+            return if (consensus.status == ConsensusStatus.CONFLICT) {
+                QuickResult.NeedsChoice(consensus)
+            } else {
+                QuickResult.Failed("no_consensus")
+            }
+        }
+
+        val code = consensus.candidates.firstOrNull()?.countryCode ?: return QuickResult.Failed("no_consensus")
+        val country = container.catalog.find(code) ?: return QuickResult.Failed("no_country")
+        if (!container.settings.shouldAutoSwitchTo(country.code)) {
+            return QuickResult.Unchanged
+        }
+
+        container.settings.markAutoSwitchTriggered(country.code)
+
+        val defaultZone = consensus.candidates.firstOrNull()?.timeZoneId
+            ?: container.defaultZoneFor(country.code)
+            ?: return QuickResult.Failed("no_zone")
+        val zone = container.settings.resolveTimeZoneFor(
+            code = country.code,
+            validZoneIds = country.timeZones.map { it.id },
+            catalogDefaultZone = defaultZone,
+        )
+
+        if (settings.notifyOnly) {
+            return QuickResult.AskBeforeSwitch(country, zone)
+        }
+
+        return applyCountry(country, consensus, source = SwitchSource.IP_DETECTION)
     }
 
     suspend fun applyCountry(
@@ -58,9 +106,14 @@ class SwitchEngine(private val container: AppContainer) {
 
         val profile = container.settings.profile(country.code)
 
-        val zone = consensus?.candidates?.firstOrNull()?.timeZoneId
+        val defaultZone = consensus?.candidates?.firstOrNull()?.timeZoneId
             ?: container.defaultZoneFor(country.code)
             ?: return QuickResult.Failed("no_zone")
+        val zone = container.settings.resolveTimeZoneFor(
+            code = country.code,
+            validZoneIds = country.timeZones.map { it.id },
+            catalogDefaultZone = defaultZone,
+        )
 
         val previousZone = backend.timeZone.current().orEmpty()
         val previousLocale = backend.locale.current().orEmpty()
@@ -74,10 +127,12 @@ class SwitchEngine(private val container: AppContainer) {
             null
         }
 
-        val language = country.languages.firstOrNull { it.isDefault }?.tag
+        val catalogDefaultLang = country.languages.firstOrNull { it.isDefault }?.tag
             ?: country.languages.firstOrNull()?.tag
-        val localeOutcome = if (profile.switchLanguage && language != null) {
-            backend.locale.apply(withRegion(language, country.code))
+            ?: country.defaultLanguage
+        val resolvedLanguage = container.settings.resolveLanguageFor(country.code, catalogDefaultLang)
+        val localeOutcome = if (profile.switchLanguage && resolvedLanguage.isNotBlank()) {
+            backend.locale.apply(withRegion(resolvedLanguage, country.code))
         } else {
             null
         }

@@ -36,18 +36,29 @@ data class HistoryEntry(
 )
 
 /**
- * What switching to a country should touch. Saved per country so a user can keep
- * their language (or zone) while still following the country profile.
+ * Per-country configuration saved into `country_profiles.json` (and mirrored in
+ * [AppSettings.profiles]).
+ *
+ * - [timeZoneId]: preferred IANA time zone for this country; `null` uses the catalog default.
+ * - [languageTag]: preferred BCP-47 tag for this country.
+ *   - `null`: not explicitly configured yet (falls back to [AppSettings.lastKeepLanguage] or default).
+ *   - `""` (empty string): explicitly chose "Keep current language" (保持当前语言).
+ *   - non-empty (e.g. `"ja-JP"` / `"en"`): explicitly chose that language.
  */
 @Serializable
 data class CountryProfile(
     val switchTimeZone: Boolean = true,
     val switchLanguage: Boolean = true,
-)
+    val timeZoneId: String? = null,
+    val languageTag: String? = null,
+) {
+    val hasCustomSelection: Boolean
+        get() = timeZoneId != null || languageTag != null || !switchTimeZone || !switchLanguage
+}
 
 @Serializable
 data class AppSettings(
-    val version: Int = 1,
+    val version: Int = 2,
     @SerialName("themeMode") val themeMode: String = "system",
     @SerialName("languageMode") val languageMode: String = "system",
     val favorites: List<String> = emptyList(),
@@ -62,9 +73,13 @@ data class AppSettings(
     val alwaysOpenSettingsForLanguage: Boolean = false,
     val lastDetectedCountry: String? = null,
     val lastAutoSwitchAt: Long = 0L,
-    val autoDetectOnStartup: Boolean = true,
-    val detectOnNetworkChange: Boolean = true,
+    /** Disabled by default so Cham never auto-queries or auto-updates without user opt-in. */
+    val autoDetectOnStartup: Boolean = false,
+    val detectOnNetworkChange: Boolean = false,
+    val autoCheckUpdate: Boolean = false,
     val keepNotification: Boolean = true,
+    /** Remembers whether the user's most recent switch chose "Keep current language". */
+    val lastKeepLanguage: Boolean = false,
     /** Per-country switch preferences, keyed by upper-case ISO code. */
     val profiles: Map<String, CountryProfile> = emptyMap(),
     /** How many favourites the quick settings tile cycles through (1..5). */

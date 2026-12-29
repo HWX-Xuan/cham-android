@@ -1,18 +1,17 @@
 package io.github.hwx_xuan.cham.service
 
-import android.content.Intent
 import android.graphics.drawable.Icon
-import android.os.Build
 import android.service.quicksettings.Tile
 import android.service.quicksettings.TileService
 import io.github.hwx_xuan.cham.R
 import io.github.hwx_xuan.cham.container
-import kotlinx.coroutines.runBlocking
+import java.util.Locale
+import java.util.TimeZone
 
 /**
  * The tile toggles between the first two favourite countries: one tap goes to
- * the other one. The subtitle names the country the next tap will pick, so the
- * toggle is readable without opening the app.
+ * the other one. The subtitle names the country and saved time zone the next
+ * tap will pick, without ever blocking the QS main thread.
  */
 class ChamTileService : TileService() {
 
@@ -30,7 +29,6 @@ class ChamTileService : TileService() {
         val country = next?.let { container.catalog.find(it) }
 
         if (country == null) {
-            // Nothing pinned yet: fall back to detecting the current country.
             ChamService.startDetect(this)
             return
         }
@@ -48,14 +46,22 @@ class ChamTileService : TileService() {
         val settings = runCatching { container.settings.load() }.getOrNull()
         val nextCode = settings?.let { container.settings.nextTileFavorite(it.lastSwitch?.countryCode, limit = 2) }
         val nextCountry = nextCode?.let { container.catalog.find(it) }
+        val appLang = when (settings?.languageMode) {
+            "zh" -> "zh"
+            "en" -> "en"
+            else -> Locale.getDefault().language
+        }
 
         tile.label = getString(R.string.tile_label)
         tile.subtitle = nextCountry?.let { country ->
-            val name = country.displayName(java.util.Locale.getDefault().language)
-            "$name · ${country.defaultTimeZone.substringAfterLast('/')}"
-        } ?: runCatching {
-            runBlocking { container.backends.resolve().timeZone.current() }
-        }.getOrNull() ?: java.util.TimeZone.getDefault().id
+            val name = country.displayName(appLang)
+            val resolvedZone = container.settings.resolveTimeZoneFor(
+                code = country.code,
+                validZoneIds = country.timeZones.map { it.id },
+                catalogDefaultZone = country.defaultTimeZone,
+            )
+            "$name · ${resolvedZone.substringAfterLast('/').replace('_', ' ')}"
+        } ?: TimeZone.getDefault().id
 
         tile.icon = Icon.createWithResource(this, R.drawable.ic_tile_cham)
         tile.state = Tile.STATE_INACTIVE

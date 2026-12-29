@@ -97,6 +97,14 @@ class TimeZoneSwitcherTest {
         assertTrue(reason.contains("America/New_York"))
         assertTrue(reason.contains("Asia/Shanghai"))
     }
+    @Test
+    fun `rejects unsafe shell characters in time zone ids`() = runBlocking {
+        val shell = FakeShell()
+        val outcome = TimeZoneSwitcher(shell).apply("Asia/Tokyo; rm -rf /")
+
+        assertTrue(outcome is TimeZoneOutcome.Failed)
+        assertTrue(shell.commands.isEmpty())
+    }
 }
 
 class LocaleSwitcherTest {
@@ -126,6 +134,14 @@ class LocaleSwitcherTest {
         assertEquals(false, switcher.isSupported())
         assertEquals(LocaleOutcome.Unsupported, switcher.apply("ja-JP"))
         assertTrue(shell.commands.none { it.startsWith("cmd locale set-device-locale") })
+    }
+    @Test
+    fun `rejects unsafe shell characters in language tags`() = runBlocking {
+        val shell = FakeShell()
+        val outcome = LocaleSwitcher(shell).apply("ja-JP && id")
+
+        assertTrue(outcome is LocaleOutcome.Failed)
+        assertTrue(shell.commands.isEmpty())
     }
 }
 

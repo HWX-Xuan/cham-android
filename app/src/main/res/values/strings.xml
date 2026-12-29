@@ -85,6 +85,7 @@
     <string name="notification_channel_desc">Keeps the current time zone and language visible in the shade.</string>
     <string name="notification_action_detect">Detect and switch</string>
     <string name="notification_detecting">Detecting location…</string>
+    <string name="notification_ask_switch">Location changed to %s — tap to switch</string>
     <string name="notification_needs_choice">Providers disagree — open Cham to choose</string>
     <string name="notification_no_backend">Needs Shizuku or root</string>
     <string name="notification_failed">Could not detect the location</string>
@@ -114,4 +115,23 @@
     <string name="shortcut_switched">Switched to %1$s</string>
     <string name="settings_shortcuts">App icon shortcuts</string>
     <string name="settings_shortcuts_desc">Long-press the Cham icon to switch straight to a favourite. Choose how many to show.</string>
+    <string name="profile_saved_badge">Saved</string>
+    <string name="profile_keep_lang_badge">Keep lang</string>
+    <string name="profile_reset">Reset default</string>
+    <string name="profile_reset_done">Reset saved profile for %s</string>
+    <string name="profiles_config_title">Country config file</string>
+    <string name="profiles_config_desc">Each country\'s time zone and language choice is saved in country_profiles.json and reused automatically next time.</string>
+    <string name="profiles_saved_count">%d custom country profiles saved</string>
+    <string name="profiles_keep_lang_active">Next default: Keep current language</string>
+    <string name="profiles_keep_lang_inactive">Next default: Target country language</string>
+    <string name="profiles_clear_all">Clear all saved profiles</string>
+    <string name="profiles_cleared">Cleared all saved country profiles</string>
+    <string name="settings_auto_update_off">Auto-update checks and startup IP lookups are off by default; network calls only run on demand.</string>
+    <string name="hero_quick_detect">Detect IP</string>
+    <string name="hero_system_lang">System lang</string>
+    <string name="hero_undo">Undo last</string>
+    <string name="hero_ready_shizuku">Shizuku ready</string>
+    <string name="hero_ready_root">Root ready</string>
+    <string name="hero_needs_setup">Setup needed</string>
+    <string name="apply_preview_keep">Keep current language</string>
 </resources>

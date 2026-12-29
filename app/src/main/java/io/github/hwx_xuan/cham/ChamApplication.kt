@@ -9,10 +9,12 @@ import androidx.datastore.preferences.preferencesDataStore
 import io.github.hwx_xuan.cham.core.geo.GeoProviders
 import io.github.hwx_xuan.cham.core.geo.GeoResolver
 import io.github.hwx_xuan.cham.core.privileged.BackendResolver
+import io.github.hwx_xuan.cham.core.settings.FileCountryProfilesStorage
 import io.github.hwx_xuan.cham.core.settings.SettingsRepository
 import io.github.hwx_xuan.cham.core.settings.SettingsStorage
 import io.github.hwx_xuan.cham.data.CountryCatalog
 import io.github.hwx_xuan.cham.data.CountryDataset
+import java.io.File
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
@@ -57,7 +59,12 @@ class AppContainer(context: Context) {
         CountryCatalog(json.decodeFromString<CountryDataset>(text).countries)
     }.getOrElse { CountryCatalog(emptyList()) }
 
-    val settings = SettingsRepository(DataStoreSettingsStorage(context))
+    val profilesConfigFile = File(context.filesDir, "country_profiles.json")
+
+    val settings = SettingsRepository(
+        storage = DataStoreSettingsStorage(context),
+        profilesStorage = FileCountryProfilesStorage(profilesConfigFile),
+    )
 
     val backends = BackendResolver(shizukuGranted = { shizukuReady() })
 

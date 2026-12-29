@@ -79,32 +79,64 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     private val _state = MutableStateFlow(ChamUiState())
     val state: StateFlow<ChamUiState> = _state.asStateFlow()
 
-    private val language: String
-        get() = Locale.getDefault().language
+    /** Single reusable listener so repeated permission taps never leak this ViewModel. */
+    private val shizukuPermissionListener = Shizuku.OnRequestPermissionResultListener { _, grantResult ->
+        if (grantResult == PackageManager.PERMISSION_GRANTED) {
+            refreshBackend()
+        }
+    }
+    private var shizukuListenerRegistered = false
+
+    private fun effectiveLanguage(settings: AppSettings = _state.value.settings): String =
+        when (settings.languageMode) {
+            "zh" -> "zh"
+            "en" -> "en"
+            else -> Locale.getDefault().language
+        }
 
     init {
         viewModelScope.launch { load() }
     }
 
-    private suspend fun load() = withContext(Dispatchers.IO) {
-        val settings = repository.load()
-        val backend = backends.resolve().kind
-        val timeZone = backends.timeZoneOrNull()?.current() ?: TimeZone.getDefault().id
-        val locale = backends.localeOrNull()?.current() ?: Locale.getDefault().toLanguageTag()
+    override fun onCleared() {
+        if (shizukuListenerRegistered) {
+            runCatching { Shizuku.removeRequestPermissionResultListener(shizukuPermissionListener) }
+            shizukuListenerRegistered = false
+        }
+        super.onCleared()
+    }
+
+    private suspend fun load() {
+        val loaded = withContext(Dispatchers.IO) {
+            val settings = repository.load()
+            val backend = backends.resolve().kind
+            val timeZone = backends.timeZoneOrNull()?.current() ?: TimeZone.getDefault().id
+            val locale = backends.localeOrNull()?.current() ?: Locale.getDefault().toLanguageTag()
+            runCatching { ShortcutPublisher.sync(getApplication()) }
+            LoadedSnapshot(settings, backend, timeZone, locale)
+        }
         _state.update {
             it.copy(
                 ready = true,
-                settings = settings,
-                favorites = favoriteCountries(settings),
-                results = filter(settings, "", true),
-                backend = backend,
-                currentTimeZone = timeZone,
-                currentLocale = locale,
+                settings = loaded.settings,
+                favorites = favoriteCountries(loaded.settings),
+                results = filter(loaded.settings, "", true),
+                backend = loaded.backend,
+                currentTimeZone = loaded.timeZone,
+                currentLocale = loaded.locale,
             )
         }
-        // Favourites may have changed while the app was closed.
-        runCatching { ShortcutPublisher.sync(getApplication()) }
+        if (loaded.settings.autoDetectOnStartup) {
+            detectLocation(fromStartup = true)
+        }
     }
+
+    private data class LoadedSnapshot(
+        val settings: AppSettings,
+        val backend: BackendKind,
+        val timeZone: String,
+        val locale: String,
+    )
 
     // ---- navigation -------------------------------------------------------
 
@@ -126,39 +158,89 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
     fun toggleFavorite(country: Country) {
         val code = country.code.uppercase(Locale.ROOT)
-        val settings = repository.toggleFavorite(code)
-        val nowFavorite = settings.favorites.contains(code)
-        _state.update {
-            it.copy(
-                settings = settings,
-                favorites = favoriteCountries(settings),
-                results = filter(settings, it.query, it.showFavorites),
-                message = UiMessage(
-                    if (nowFavorite) R.string.favorite_added else R.string.favorite_removed,
-                    listOf(country.displayName(language)),
-                ),
-            )
+        viewModelScope.launch {
+            val settings = withContext(Dispatchers.IO) { repository.toggleFavorite(code) }
+            val nowFavorite = settings.favorites.contains(code)
+            val lang = effectiveLanguage(settings)
+            _state.update {
+                it.copy(
+                    settings = settings,
+                    favorites = favoriteCountries(settings),
+                    results = filter(settings, it.query, it.showFavorites),
+                    message = UiMessage(
+                        if (nowFavorite) R.string.favorite_added else R.string.favorite_removed,
+                        listOf(country.displayName(lang)),
+                    ),
+                )
+            }
+            refreshShortcuts()
         }
-        refreshShortcuts()
     }
 
     // ---- selection --------------------------------------------------------
 
     fun select(country: Country) {
-        val defaultZone = catalog.defaultTimeZone(country)
-        val defaultLanguage = country.languages.firstOrNull { it.isDefault }?.tag
-            ?: country.languages.firstOrNull()?.tag
-            ?: country.defaultLanguage
+        val settings = _state.value.settings
+        val zone = resolveZoneFrom(settings, country)
+        val lang = resolveLanguageFrom(settings, country)
         _state.update {
-            it.copy(selected = country, selectedTimeZone = defaultZone, selectedLanguage = defaultLanguage)
+            it.copy(selected = country, selectedTimeZone = zone, selectedLanguage = lang)
         }
     }
 
     fun dismissSelection() = _state.update { it.copy(selected = null) }
 
-    fun chooseTimeZone(zone: String) = _state.update { it.copy(selectedTimeZone = zone) }
+    fun chooseTimeZone(zone: String) {
+        val country = _state.value.selected
+        _state.update { it.copy(selectedTimeZone = zone) }
+        if (country != null) {
+            viewModelScope.launch {
+                val settings = withContext(Dispatchers.IO) { repository.rememberTimeZone(country.code, zone) }
+                _state.update { it.copy(settings = settings) }
+            }
+        }
+    }
 
-    fun chooseLanguage(tag: String) = _state.update { it.copy(selectedLanguage = tag) }
+    fun chooseLanguage(tag: String) {
+        val country = _state.value.selected
+        _state.update { it.copy(selectedLanguage = tag) }
+        if (country != null) {
+            viewModelScope.launch {
+                val settings = withContext(Dispatchers.IO) { repository.rememberLanguage(country.code, tag) }
+                _state.update { it.copy(settings = settings) }
+            }
+        }
+    }
+
+    fun resetSelectedCountryProfile() {
+        val country = _state.value.selected ?: return
+        viewModelScope.launch {
+            val settings = withContext(Dispatchers.IO) { repository.resetProfile(country.code) }
+            val defaultZone = catalog.defaultTimeZone(country)
+            val defaultLang = if (settings.lastKeepLanguage) "" else defaultLanguageOf(country)
+            val lang = effectiveLanguage(settings)
+            _state.update {
+                it.copy(
+                    settings = settings,
+                    selectedTimeZone = defaultZone,
+                    selectedLanguage = defaultLang,
+                    message = UiMessage(R.string.profile_reset_done, listOf(country.displayName(lang))),
+                )
+            }
+        }
+    }
+
+    fun clearAllCountryProfiles() {
+        viewModelScope.launch {
+            val settings = withContext(Dispatchers.IO) { repository.clearAllProfiles() }
+            _state.update {
+                it.copy(
+                    settings = settings,
+                    message = UiMessage(R.string.profiles_cleared),
+                )
+            }
+        }
+    }
 
     fun selectCandidate(countryCode: String) {
         catalog.find(countryCode)?.let(::select)
@@ -166,7 +248,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
     // ---- ip detection -----------------------------------------------------
 
-    fun detectLocation(ip: String? = null) {
+    fun detectLocation(ip: String? = null, fromStartup: Boolean = false) {
         val typed = ip?.trim()?.takeIf { it.isNotEmpty() }
         if (typed != null && !looksLikeIp(typed)) {
             _state.update { it.copy(message = UiMessage(R.string.ip_invalid, isError = true)) }
@@ -183,41 +265,63 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                 )
             }.getOrDefault(Consensus.Failed)
 
-            _state.update { current ->
-                when (consensus.status) {
-                    ConsensusStatus.FAILED -> current.copy(detect = DetectUi.Failed)
-                    else -> {
-                        val first = consensus.countryCode?.let { catalog.find(it) }
-                        if (first != null && consensus.status == ConsensusStatus.UNANIMOUS) {
-                            val zone = consensus.candidates.first().timeZoneId
-                                ?: catalog.defaultTimeZone(first)
-                            val settings = repository.update {
-                                it.copy(lastDetectedCountry = first.code)
-                            }
-                            current.copy(
-                                detect = DetectUi.Done(consensus, typed),
-                                selected = first,
-                                selectedTimeZone = zone,
-                                selectedLanguage = defaultLanguageOf(first),
-                                settings = settings,
-                            )
-                        } else {
-                            current.copy(detect = DetectUi.Done(consensus, typed))
-                        }
+            if (consensus.status == ConsensusStatus.FAILED) {
+                _state.update { it.copy(detect = DetectUi.Failed) }
+                return@launch
+            }
+
+            val first = consensus.countryCode?.let { catalog.find(it) }
+            if (first != null && consensus.status == ConsensusStatus.UNANIMOUS) {
+                val detectedZone = consensus.candidates.first().timeZoneId
+                    ?: catalog.defaultTimeZone(first)
+                val (zone, lang, settings, shouldAutoApply) = withContext(Dispatchers.IO) {
+                    val resolvedZone = repository.resolveTimeZoneFor(
+                        code = first.code,
+                        validZoneIds = first.timeZones.map { it.id },
+                        catalogDefaultZone = detectedZone,
+                    )
+                    val resolvedLang = repository.resolveLanguageFor(
+                        code = first.code,
+                        catalogDefaultLanguage = defaultLanguageOf(first),
+                    )
+                    val autoTrigger = fromStartup && repository.shouldAutoSwitchTo(first.code)
+                    val updated = if (autoTrigger) {
+                        repository.markAutoSwitchTriggered(first.code)
+                    } else {
+                        repository.update { it.copy(lastDetectedCountry = first.code) }
                     }
+                    AutoDetectOutcome(resolvedZone, resolvedLang, updated, autoTrigger && !updated.notifyOnly)
                 }
+
+                _state.update { current ->
+                    current.copy(
+                        detect = DetectUi.Done(consensus, typed),
+                        selected = first,
+                        selectedTimeZone = zone,
+                        selectedLanguage = lang,
+                        settings = settings,
+                    )
+                }
+                if (shouldAutoApply) {
+                    applySelection(source = SwitchSource.IP_DETECTION)
+                }
+            } else {
+                _state.update { it.copy(detect = DetectUi.Done(consensus, typed)) }
             }
         }
     }
+
+    private data class AutoDetectOutcome(
+        val zone: String,
+        val lang: String,
+        val settings: AppSettings,
+        val shouldAutoApply: Boolean,
+    )
 
     fun clearDetect() = _state.update { it.copy(detect = DetectUi.Idle) }
 
     // ---- backend ----------------------------------------------------------
 
-    /**
-     * Asks Shizuku for the binder permission. The dialog is drawn by Shizuku itself, so all we can
-     * do is fire the request and tell the user what to look for.
-     */
     fun requestShizukuPermission() {
         val bound = runCatching { Shizuku.pingBinder() }.getOrDefault(false)
         if (!bound) {
@@ -226,8 +330,9 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         }
         runCatching {
             if (!Shizuku.isPreV11()) {
-                Shizuku.addRequestPermissionResultListener { _, grantResult ->
-                    if (grantResult == PackageManager.PERMISSION_GRANTED) refreshBackend()
+                if (!shizukuListenerRegistered) {
+                    Shizuku.addRequestPermissionResultListener(shizukuPermissionListener)
+                    shizukuListenerRegistered = true
                 }
                 Shizuku.requestPermission(0)
             } else {
@@ -242,23 +347,25 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
     fun refreshBackend() {
         viewModelScope.launch {
-            backends.invalidate()
-            val kind = backends.resolve(force = true).kind
+            val kind = withContext(Dispatchers.IO) {
+                backends.invalidate()
+                backends.resolve(force = true).kind
+            }
             _state.update { it.copy(backend = kind) }
         }
     }
 
     // ---- applying ---------------------------------------------------------
 
-    fun applySelection() {
+    fun applySelection(source: SwitchSource = SwitchSource.MANUAL) {
         val current = _state.value
         val country = current.selected ?: return
         if (current.applying) return
 
         _state.update { it.copy(applying = true) }
         viewModelScope.launch {
-            val state = backends.resolve(force = true)
-            if (state.kind == BackendKind.NONE) {
+            val backendState = withContext(Dispatchers.IO) { backends.resolve(force = true) }
+            if (backendState.kind == BackendKind.NONE) {
                 _state.update {
                     it.copy(
                         applying = false,
@@ -272,131 +379,174 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                 return@launch
             }
 
-            val profile = repository.profile(country.code)
-            val beforeZone = state.timeZone.current()
-            val beforeLocale = state.locale.current()
             val zone = current.selectedTimeZone
             val localeTag = normalizeLocaleTag(current.selectedLanguage, country.code)
+            val result = withContext(Dispatchers.IO) {
+                repository.rememberCountrySelection(
+                    code = country.code,
+                    timeZoneId = zone,
+                    languageTag = current.selectedLanguage,
+                )
+                val profile = repository.profile(country.code)
+                val beforeZone = backendState.timeZone.current()
+                val beforeLocale = backendState.locale.current()
 
-            val appliedZone: String? = if (profile.switchTimeZone) {
-                when (val zoneOutcome = state.timeZone.apply(zone)) {
-                    is TimeZoneOutcome.Failed -> {
-                        _state.update {
-                            it.copy(
+                val appliedZone: String? = if (profile.switchTimeZone) {
+                    when (val zoneOutcome = backendState.timeZone.apply(zone)) {
+                        is TimeZoneOutcome.Failed -> {
+                            return@withContext ApplyResult.ZoneFailed(zoneOutcome.reason)
+                        }
+                        is TimeZoneOutcome.Applied -> zoneOutcome.zoneId
+                    }
+                } else {
+                    null
+                }
+
+                val localeOutcome: LocaleOutcome? = if (profile.switchLanguage && localeTag.isNotBlank()) {
+                    backendState.locale.apply(localeTag)
+                } else {
+                    null
+                }
+
+                val settings = repository.recordSwitch(
+                    fromTimeZone = beforeZone.orEmpty(),
+                    fromLocale = beforeLocale.orEmpty(),
+                    toTimeZone = appliedZone ?: beforeZone.orEmpty(),
+                    toLocale = (localeOutcome as? LocaleOutcome.Applied)?.languageTag ?: beforeLocale.orEmpty(),
+                    source = source,
+                    countryCode = country.code,
+                )
+
+                val currentZoneAfter = backendState.timeZone.current()
+                val currentLocaleAfter = backendState.locale.current()
+                ApplyResult.Done(
+                    settings = settings,
+                    shownZone = appliedZone ?: beforeZone ?: zone,
+                    currentZone = currentZoneAfter,
+                    currentLocale = currentLocaleAfter,
+                    localeOutcome = localeOutcome,
+                )
+            }
+
+            when (result) {
+                is ApplyResult.ZoneFailed -> {
+                    _state.update {
+                        it.copy(
+                            applying = false,
+                            backend = backendState.kind,
+                            message = UiMessage(
+                                R.string.apply_failed,
+                                listOf(result.reason),
+                                isError = true,
+                            ),
+                        )
+                    }
+                }
+
+                is ApplyResult.Done -> {
+                    if (result.settings.keepNotification) ChamService.sync(getApplication())
+                    val lang = effectiveLanguage(result.settings)
+                    _state.update {
+                        when (val localeOutcome = result.localeOutcome) {
+                            is LocaleOutcome.Applied -> it.copy(
                                 applying = false,
-                                backend = state.kind,
+                                backend = backendState.kind,
+                                settings = result.settings,
+                                currentTimeZone = result.currentZone,
+                                currentLocale = localeOutcome.languageTag,
+                                selected = null,
+                                message = UiMessage(
+                                    R.string.apply_success,
+                                    listOf(country.displayName(lang), result.shownZone),
+                                ),
+                            )
+
+                            LocaleOutcome.Unsupported -> it.copy(
+                                applying = false,
+                                backend = backendState.kind,
+                                settings = result.settings,
+                                currentTimeZone = result.currentZone,
+                                message = UiMessage(
+                                    R.string.apply_time_zone_only,
+                                    listOf(result.shownZone),
+                                    action = MessageAction.OPEN_LANGUAGE_SETTINGS,
+                                ),
+                            )
+
+                            is LocaleOutcome.Failed -> it.copy(
+                                applying = false,
+                                backend = backendState.kind,
+                                settings = result.settings,
+                                currentTimeZone = result.currentZone,
                                 message = UiMessage(
                                     R.string.apply_failed,
-                                    listOf(zoneOutcome.reason),
+                                    listOf(localeOutcome.reason),
                                     isError = true,
                                 ),
                             )
+
+                            null -> it.copy(
+                                applying = false,
+                                backend = backendState.kind,
+                                settings = result.settings,
+                                currentTimeZone = result.currentZone,
+                                currentLocale = result.currentLocale,
+                                selected = null,
+                                message = UiMessage(
+                                    R.string.apply_success,
+                                    listOf(country.displayName(lang), result.shownZone),
+                                ),
+                            )
                         }
-                        return@launch
                     }
-
-                    is TimeZoneOutcome.Applied -> zoneOutcome.zoneId
-                }
-            } else {
-                null
-            }
-
-            val localeOutcome: LocaleOutcome? = if (profile.switchLanguage && localeTag.isNotBlank()) {
-                state.locale.apply(localeTag)
-            } else {
-                null
-            }
-
-            val settings = repository.recordSwitch(
-                fromTimeZone = beforeZone.orEmpty(),
-                fromLocale = beforeLocale.orEmpty(),
-                toTimeZone = appliedZone ?: beforeZone.orEmpty(),
-                toLocale = (localeOutcome as? LocaleOutcome.Applied)?.languageTag ?: beforeLocale.orEmpty(),
-                source = SwitchSource.MANUAL,
-                countryCode = country.code,
-            )
-
-            if (settings.keepNotification) ChamService.sync(getApplication())
-
-            val shownZone = appliedZone ?: beforeZone ?: zone
-            _state.update {
-                when (localeOutcome) {
-                    is LocaleOutcome.Applied -> it.copy(
-                        applying = false,
-                        backend = state.kind,
-                        settings = settings,
-                        currentTimeZone = state.timeZone.current(),
-                        currentLocale = localeOutcome.languageTag,
-                        selected = null,
-                        message = UiMessage(
-                            R.string.apply_success,
-                            listOf(country.displayName(language), shownZone),
-                        ),
-                    )
-
-                    LocaleOutcome.Unsupported -> it.copy(
-                        applying = false,
-                        backend = state.kind,
-                        settings = settings,
-                        currentTimeZone = state.timeZone.current(),
-                        message = UiMessage(
-                            R.string.apply_time_zone_only,
-                            listOf(shownZone),
-                            action = MessageAction.OPEN_LANGUAGE_SETTINGS,
-                        ),
-                    )
-
-                    is LocaleOutcome.Failed -> it.copy(
-                        applying = false,
-                        backend = state.kind,
-                        settings = settings,
-                        currentTimeZone = state.timeZone.current(),
-                        message = UiMessage(
-                            R.string.apply_failed,
-                            listOf(localeOutcome.reason),
-                            isError = true,
-                        ),
-                    )
-
-                    null -> it.copy(
-                        applying = false,
-                        backend = state.kind,
-                        settings = settings,
-                        currentTimeZone = state.timeZone.current(),
-                        currentLocale = state.locale.current(),
-                        selected = null,
-                        message = UiMessage(
-                            R.string.apply_success,
-                            listOf(country.displayName(language), shownZone),
-                        ),
-                    )
                 }
             }
         }
     }
 
+    private sealed interface ApplyResult {
+        data class ZoneFailed(val reason: String) : ApplyResult
+        data class Done(
+            val settings: AppSettings,
+            val shownZone: String,
+            val currentZone: String?,
+            val currentLocale: String?,
+            val localeOutcome: LocaleOutcome?,
+        ) : ApplyResult
+    }
+
     fun undoLastSwitch() {
-        val snapshot = repository.undoLastSwitch() ?: return
         viewModelScope.launch {
-            val state = backends.resolve()
-            if (!state.isPrivileged) {
+            val snapshot = withContext(Dispatchers.IO) { repository.undoLastSwitch() } ?: return@launch
+            val backendState = withContext(Dispatchers.IO) { backends.resolve() }
+            if (!backendState.isPrivileged) {
                 _state.update {
-                    it.copy(message = UiMessage(R.string.apply_needs_backend, isError = true, action = MessageAction.OPEN_SETTINGS))
+                    it.copy(
+                        message = UiMessage(
+                            R.string.apply_needs_backend,
+                            isError = true,
+                            action = MessageAction.OPEN_SETTINGS,
+                        ),
+                    )
                 }
                 return@launch
             }
-            var ok = true
-            if (snapshot.timeZoneId.isNotBlank()) {
-                ok = state.timeZone.apply(snapshot.timeZoneId) is TimeZoneOutcome.Applied
+            val (zoneAfter, localeAfter, settings) = withContext(Dispatchers.IO) {
+                var ok = true
+                if (snapshot.timeZoneId.isNotBlank()) {
+                    ok = backendState.timeZone.apply(snapshot.timeZoneId) is TimeZoneOutcome.Applied
+                }
+                if (ok && snapshot.locale.isNotBlank()) {
+                    backendState.locale.apply(snapshot.locale)
+                }
+                Triple(backendState.timeZone.current(), backendState.locale.current(), repository.load())
             }
-            if (ok && snapshot.locale.isNotBlank()) {
-                state.locale.apply(snapshot.locale)
-            }
+            if (settings.keepNotification) ChamService.sync(getApplication())
             _state.update {
                 it.copy(
-                    currentTimeZone = state.timeZone.current(),
-                    currentLocale = state.locale.current(),
-                    settings = repository.load(),
+                    currentTimeZone = zoneAfter,
+                    currentLocale = localeAfter,
+                    settings = settings,
                 )
             }
         }
@@ -408,7 +558,15 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
     fun setAutoDetect(enabled: Boolean) = updateSettings { it.copy(autoDetectOnStartup = enabled) }
 
-    fun setAutoSwitch(enabled: Boolean) = updateSettings { it.copy(autoSwitch = enabled) }
+    fun setAutoSwitch(enabled: Boolean) {
+        viewModelScope.launch {
+            val settings = withContext(Dispatchers.IO) {
+                repository.update { it.copy(autoSwitch = enabled, detectOnNetworkChange = enabled) }
+            }
+            _state.update { it.copy(settings = settings, favorites = favoriteCountries(settings)) }
+            ChamService.syncAutoSwitch(getApplication(), enabled, settings.keepNotification)
+        }
+    }
 
     fun setNotifyOnly(enabled: Boolean) = updateSettings { it.copy(notifyOnly = enabled) }
 
@@ -418,38 +576,67 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
     fun setProfileSwitchTimeZone(enabled: Boolean) {
         val code = _state.value.selected?.code ?: return
-        updateSettings { repository.setProfile(code, switchTimeZone = enabled) }
+        viewModelScope.launch {
+            val settings = withContext(Dispatchers.IO) {
+                repository.setProfile(code, switchTimeZone = enabled)
+            }
+            _state.update { it.copy(settings = settings, favorites = favoriteCountries(settings)) }
+        }
     }
 
     fun setProfileSwitchLanguage(enabled: Boolean) {
-        val code = _state.value.selected?.code ?: return
-        updateSettings { repository.setProfile(code, switchLanguage = enabled) }
+        val country = _state.value.selected ?: return
+        val nextLang = if (!enabled) {
+            ""
+        } else {
+            _state.value.selectedLanguage.ifBlank { defaultLanguageOf(country) }
+        }
+        _state.update { it.copy(selectedLanguage = nextLang) }
+        viewModelScope.launch {
+            val settings = withContext(Dispatchers.IO) {
+                repository.rememberLanguage(country.code, nextLang)
+            }
+            _state.update { it.copy(settings = settings, favorites = favoriteCountries(settings)) }
+        }
     }
 
     fun moveFavorite(code: String, delta: Int) {
-        val settings = repository.moveFavorite(code, delta)
-        _state.update {
-            it.copy(
-                settings = settings,
-                favorites = favoriteCountries(settings),
-                results = filter(settings, it.query, it.showFavorites),
-            )
+        viewModelScope.launch {
+            val settings = withContext(Dispatchers.IO) { repository.moveFavorite(code, delta) }
+            _state.update {
+                it.copy(
+                    settings = settings,
+                    favorites = favoriteCountries(settings),
+                    results = filter(settings, it.query, it.showFavorites),
+                )
+            }
+            refreshShortcuts()
         }
-        refreshShortcuts()
     }
 
     fun setKeepNotification(enabled: Boolean) {
-        updateSettings { it.copy(keepNotification = enabled) }
-        val context = getApplication<Application>()
-        if (enabled) ChamService.start(context) else ChamService.stop(context)
+        viewModelScope.launch {
+            val settings = withContext(Dispatchers.IO) {
+                repository.update { it.copy(keepNotification = enabled) }
+            }
+            _state.update { it.copy(settings = settings, favorites = favoriteCountries(settings)) }
+            val context = getApplication<Application>()
+            if (enabled || settings.autoSwitch) {
+                ChamService.start(context)
+            } else {
+                ChamService.stop(context)
+            }
+        }
     }
 
     private fun updateSettings(block: (AppSettings) -> AppSettings) {
-        val settings = repository.update(block)
-        _state.update {
-            it.copy(settings = settings, favorites = favoriteCountries(settings))
+        viewModelScope.launch {
+            val settings = withContext(Dispatchers.IO) { repository.update(block) }
+            _state.update {
+                it.copy(settings = settings, favorites = favoriteCountries(settings))
+            }
+            refreshShortcuts()
         }
-        refreshShortcuts()
     }
 
     /** Keeps the launcher shortcuts in step with favourites and their order. */
@@ -460,6 +647,25 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
     // ---- helpers ----------------------------------------------------------
 
+    private fun resolveZoneFrom(settings: AppSettings, country: Country): String {
+        val saved = settings.profiles[country.code.uppercase(Locale.ROOT)]?.timeZoneId
+        val valid = country.timeZones.map { it.id }
+        return if (!saved.isNullOrBlank() && (valid.isEmpty() || saved in valid)) {
+            saved
+        } else {
+            catalog.defaultTimeZone(country)
+        }
+    }
+
+    private fun resolveLanguageFrom(settings: AppSettings, country: Country): String {
+        val profile = settings.profiles[country.code.uppercase(Locale.ROOT)]
+        if (profile != null) {
+            if (profile.languageTag != null) return profile.languageTag
+            if (!profile.switchLanguage) return ""
+        }
+        return if (settings.lastKeepLanguage) "" else defaultLanguageOf(country)
+    }
+
     private fun favoriteCountries(settings: AppSettings): List<Country> =
         settings.favorites.mapNotNull { catalog.find(it) }
 
@@ -468,8 +674,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         if (query.isBlank()) {
             return if (onlyFavorites) base else base.sortedBy { it.pinyin.full }
         }
-        // Keep the ranking the catalog produced instead of catalog order.
-        val matched = catalog.search(query, language)
+        val matched = catalog.search(query, effectiveLanguage(settings))
         if (!onlyFavorites) return matched
         val allowed = base.map { it.code }.toSet()
         return matched.filter { it.code in allowed }
